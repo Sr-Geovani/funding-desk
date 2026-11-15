@@ -42,6 +42,7 @@ export function brainContext(state, cfg, now) {
     },
     laboratorio: s.lab || null,
     arbitragem: s.arb || null,
+    defi: s.defi ? { scans: s.defi.scans, paper: s.defi.paper } : null,
     auditor: s.audit ? { conferencias: s.audit.checks, erros: s.audit.errors, avisos: s.audit.warnings, achados: (s.audit.findings || []).slice(0, 6).map((x) => x.text) } : null,
     copiloto: { nivel: ai.level && ai.level.name, acertoGeralPct: ai.rate ? Math.round(ai.rate * 100) : null, porTipo: stats, manchete: s.aiReport && s.aiReport.headline },
     erros: (s.errors || []).slice(0, 3)
@@ -63,6 +64,9 @@ function reportText(c) {
   if (S.funding) L.push(`Funding simulado: ${S.funding.operacoes} operações, ${S.funding.positivas} positivas, ${money(S.funding.resultadoUsd)}.`);
   const pr = (S.ppsComoReal || []).reduce((a, x) => a + x.resultadoUsd, 0) + (S.monero ? S.monero.resultadoUsd : 0);
   L.push(`Moedas PPS como se fosse real (todas): ${money(pr)}.`);
+  { const A = c.arbitragem, P = A && A.paper; if (P && P.trades) { const d = (P.days || {})[new Date().toISOString().slice(0, 10)] || (P.days || {})[Object.keys(P.days || {}).sort().pop()];
+    L.push(`Arbitragem de stablecoins (papel desde ${new Date(P.since).toISOString().slice(8, 10)}/${new Date(P.since).toISOString().slice(5, 7)}): ${P.trades} operações, bruto ${money(P.grossUsd)}, taxas −${money(P.feesUsd)} (= ${money(P.grossUsd - P.feesUsd)} depois das taxas), reequilíbrio −${money(P.rebalUsd)}, resultado ${money(P.netUsd)}.${d ? ` Último dia: ${d.n} operações, ${money(d.net)}.` : ''}${A.scenarios ? ` Com US$10 mil por corretora o mesmo histórico daria ${money(A.scenarios[2].netUsd)}.` : ''}`); } }
+  if (c.defi) L.push(`DeFi (resgate × DEX): ${c.defi.paper && c.defi.paper.trades ? c.defi.paper.trades + ' operações, ' + money(c.defi.paper.netUsd) : 'nenhuma operação'}; tokens perto do valor de resgate.`);
   if (c.auditor) L.push(c.auditor.erros ? `Auditor: ${c.auditor.erros} ${c.auditor.erros === 1 ? 'conta não fecha' : 'contas não fecham'} — ${c.auditor.achados.slice(0, 2).join('; ')}` : `Auditor: ${c.auditor.conferencias} conferências, todas as contas fecham${c.auditor.avisos ? ` (${c.auditor.avisos} aviso${c.auditor.avisos > 1 ? 's' : ''})` : ''}.`);
   const top = (S.oportunidades || []).filter((o) => o.tipo === 'PPS' && o.margemPct >= 2 && !o.livroRaso);
   if (top.length) L.push(`Oportunidade agora: ${top.map((o) => `${o.algo} ${pc(o.margemPct)}`).join(', ')}.`);
@@ -90,7 +94,7 @@ export function ruleReply(text, c) {
     const B = A.now.best || {}, f = (o) => (o ? `${pc(o.netPct, 3)} líquido (bruto ${pc(o.grossPct, 3)}): ${o.route || 'compra ' + o.buy + ', vende ' + o.sell} (${o.pair})` : '—');
     return { text: [`Arbitragem de stablecoins (${A.scans} leituras; ${(A.now.quotes || []).length} cotações agora):`, `• Direta entre corretoras: ${f(B.direta)}`, `• Triangular: ${f(B.triangular)}`, `• Com DEX: ${f(B.dex)}`,
       `Positivas no período: direta ${A.posPct.direta}% das leituras, triangular ${A.posPct.triangular}%, DEX ${A.posPct.dex}%.`,
-      `Papel: ${A.paper ? A.paper.trades + ' operações, ' + money(A.paper.netUsd) : 'nenhuma operação'}. Robô: ${c.robo.arbitragem}.`].join('\n') }; }
+      `Papel: ${A.paper ? `${A.paper.trades} operações; bruto ${money(A.paper.grossUsd)}, taxas −${money(A.paper.feesUsd)}, reequilíbrio −${money(A.paper.rebalUsd)} = ${money(A.paper.netUsd)}` : 'nenhuma operação'}.${A.scenarios ? ` Com mais saldo por corretora: ${A.scenarios.map((x) => `US$${x.stockUsd} → ${money(x.netUsd)}`).join(', ')}.` : ''} Robô: ${c.robo.arbitragem}.`].join('\n') }; }
   if (/auditor|audit|contas fecham|conferi/.test(t)) { const A = c.auditor; return { text: !A ? 'O auditor roda de hora em hora; a primeira conferência sai no próximo ciclo.' : [`Auditor (de hora em hora): ${A.conferencias} conferências, ${A.erros} ${A.erros === 1 ? 'erro' : 'erros'}, ${A.avisos} ${A.avisos === 1 ? 'aviso' : 'avisos'}.`].concat(A.achados.map((x) => '• ' + x)).concat(A.achados.length ? [] : ['Tudo fecha: dinheiro de cada simulação (início = carteira + ordem + gasto + taxas), soma das janelas, margens dentro do possível, preços do livro e dados atualizados.']).join('\n') }; }
   if (/laborat|novas frentes|basis|base|p2p|boros|pendle|bitfinex/.test(t)) { const B = c.laboratorio; if (!B) return { text: 'O laboratório coleta a cada 15 min; a primeira leitura sai na próxima varredura.' };
     const n = B.now || {}, b = (n.basis || [])[0], p = n.p2p, bo = (n.boros || [])[0], pe = (n.pendle || [])[0];

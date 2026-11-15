@@ -117,3 +117,14 @@ test('DeFi: desvio impossível (USDS 4% acima do DAI) é cotação com defeito: 
   r = defiStep(r.defi, { now: 20, results: usds(1.04) });
   assert.equal(r.defi.paper.trades, 0, 'repetir o defeito não vira operação');
 });
+
+test('arbitragem: fechamento por dia e cenário com mais saldo por corretora (o reequilíbrio cai, bruto e taxas iguais)', () => {
+  const Q = [{ v: 'okx', pair: 'USDT/BRL', bid: 5.63, ask: 5.631, aq: 1000, bq: 1000 }, { v: 'bybit', pair: 'USDT/BRL', bid: 5.66, ask: 5.665, aq: 1000, bq: 1000 }];
+  const T = Date.UTC(2026, 10, 15); let r = null;
+  for (let i = 0; i < 9; i++) r = arbStep(r && r.arb, { now: T + i * 180e3, quotes: Q, brlUsd: 5.63 });
+  const P = r.arb.paper, S = arbSummary(r.arb);
+  assert.equal(P.trades, 8); assert.equal(P.days['2026-11-15'].n, 8); close(P.movedUsd, 8 * 200 * 2, 1e-9);
+  close(S.afterFees.afterFees, P.grossUsd - P.feesUsd, 1e-9);
+  assert.ok(S.scenarios[2].netUsd > S.scenarios[0].netUsd, 'com US$10 mil por corretora o reequilíbrio pesa menos');
+  close(S.scenarios[0].rebUsd, 3200 / 800, 1e-9);
+});

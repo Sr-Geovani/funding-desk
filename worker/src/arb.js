@@ -172,7 +172,11 @@ export function arbStep(prev, { now, quotes, errs = {}, brlUsd = null, fees = nu
 }
 
 function paperStep(P0, opps, now, rules, events) {
-  const P = P0 || { since: now, trades: 0, grossUsd: 0, feesUsd: 0, rebalUsd: 0, netUsd: 0, stock: {}, last: [] };
+  const P = P0 || { since: now, trades: 0, grossUsd: 0, feesUsd: 0, rebalUsd: 0, netUsd: 0, stock: {}, last: [], movedUsd: 0, days: {} };
+  // estado antigo (antes de 15/11): o volume movido nas pernas é estimado pelos reequilíbrios (cada US$1 = US$800 movidos)
+  if (P.movedUsd === undefined) { P.movedUsd = P.rebalUsd * 800; P.movedEst = true; }
+  P.days = P.days || {};
+  const day = new Date(now).toISOString().slice(0, 10);
   for (const o of opps.slice(0, 3)) {
     const legs = o.legs || [o.buy, o.sell], size = Math.min(rules.paperTradeUsd, o.liqUsd || rules.paperTradeUsd);
     // estoque virtual: cada perna gasta de um lado do estoque da plataforma; abaixo de 20% reequilibra (transferência ~US$1)
@@ -184,9 +188,12 @@ function paperStep(P0, opps, now, rules, events) {
     }
     const gross = size * o.grossPct / 100, fee = size * o.costPct / 100, net = gross - fee - reb;
     P.trades++; P.grossUsd += gross; P.feesUsd += fee; P.rebalUsd += reb; P.netUsd += net;
+    P.movedUsd += size * legs.length;
+    const d = P.days[day] || (P.days[day] = { n: 0, gross: 0, fee: 0, reb: 0, net: 0 }); d.n++; d.gross += gross; d.fee += fee; d.reb += reb; d.net += net;
     P.last = [{ t: now, id: o.id, type: o.type, label: o.route || `compra ${o.buy}, vende ${o.sell}`, pair: o.pair, sizeUsd: size, netPct: o.netPct, netUsd: +net.toFixed(4), rebUsd: reb }].concat(P.last).slice(0, 30);
     events.push(`Arbitragem (papel): ${o.type} ${o.pair} — ${o.route || `compra na ${VENUES[o.buy] ? VENUES[o.buy].name : o.buy}, vende na ${VENUES[o.sell] ? VENUES[o.sell].name : o.sell}`}: ${o.netPct.toFixed(3).replace('.', ',')}% líquido em US$${size.toFixed(0)} → ${net >= 0 ? '+' : '−'}US$${Math.abs(net).toFixed(2).replace('.', ',')}${reb ? ' (com reequilíbrio)' : ''}`);
   }
+  for (const k of Object.keys(P.days).sort().slice(0, -30)) delete P.days[k];
   return P;
 }
 
@@ -196,6 +203,10 @@ export function arbSummary(A) {
   const S = A.series || [], col = (i) => S.map((r) => r[i]).filter((x) => x !== null && isFinite(x));
   const share = (i) => { const v = col(i); return v.length ? Math.round(v.filter((x) => x > 0).length / v.length * 100) : null; };
   const routes = Object.entries(A.routes || {}).map(([id, r]) => Object.assign({ id }, r, { posPct: r.n ? Math.round(r.pos / r.n * 100) : 0 })).sort((a, b) => b.conf - a.conf || b.pos - a.pos).slice(0, 15);
-  return { since: A.since, scans: A.scans, lastTs: A.lastTs, now: A.now, routes, paper: A.paper, paperLow: A.paperLow || null, lowNow: A.lowNow || null,
+  // Mesmo histórico com mais saldo parado em cada plataforma: o reequilíbrio custa ~US$1 por transferência, qualquer que
+  // seja o valor; com estoque maior, transfere-se menos vezes. (Não muda o bruto nem as taxas.)
+  const scen = (P) => (P && P.trades ? [1000, 5000, 10000].map((st) => { const reb = (P.movedUsd || 0) / (st * (1 - ARB_RULES.rebalanceLowPct / 100)) * ARB_RULES.rebalanceUsd; return { stockUsd: st, rebUsd: +reb.toFixed(2), netUsd: +(P.grossUsd - P.feesUsd - reb).toFixed(2) }; }) : null);
+  const tradeUsd = (P) => (P && P.trades ? { afterFees: +(P.grossUsd - P.feesUsd).toFixed(2), perTrade: +((P.grossUsd - P.feesUsd - P.rebalUsd) / P.trades).toFixed(3) } : null);
+  return { since: A.since, scans: A.scans, lastTs: A.lastTs, now: A.now, routes, paper: A.paper, scenarios: scen(A.paper), scenariosLow: scen(A.paperLow), afterFees: tradeUsd(A.paper), afterFeesLow: tradeUsd(A.paperLow), paperLow: A.paperLow || null, lowNow: A.lowNow || null,
     posPct: { direta: share(1), triangular: share(2), dex: share(3) }, maxNet: { direta: col(1).length ? Math.max(...col(1)) : null, triangular: col(2).length ? Math.max(...col(2)) : null, dex: col(3).length ? Math.max(...col(3)) : null } };
 }

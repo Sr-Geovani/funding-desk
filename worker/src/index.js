@@ -1049,6 +1049,7 @@ async function jarbasContext(env, now) {
   const st = Object.assign({}, state, { xmrSum: xmrSummary(state.paperXmr, (state.market || {}).btcUsd, state.xmrUsd),
     fundPaperSum: state.fundPaper ? fundPaperSummary(state.fundPaper, FD.DEFAULT_FEES) : null, ppsSum: Object.entries(state.ppsOps || {}).map(([k, v]) => Object.assign(xmrSummary(v, (state.market || {}).btcUsd, null), { label: v.label })), alertScoreSum: state.alertScore ? alertScoreSummary(state.alertScore) : null });
   st.arb = arbSummary(await kvGet(env, 'arb', null));
+  st.defi = await kvGet(env, 'defi', null);
   st.lab = labSummary(await kvGet(env, 'lab', null)); st.scan = await kvGet(env, 'scan', null); st.marginLastro = marginLastroOf(await kvGet(env, 'marginHist', {}));
   return { ctx: brainContext(st, cfg, now), cfg };
 }
