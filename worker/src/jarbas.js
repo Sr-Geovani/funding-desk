@@ -12,7 +12,7 @@ const ago = (t, now) => { if (!t) return '—'; const m = Math.round((now - t) /
 export function brainContext(state, cfg, now) {
   const s = state || {}, m = s.market || {}, sn = s.sniper || {}, ps = s.paperSniper || {}, ai = s.ai || {}, X = s.xmrSum || null;
   const days = (s.real && s.real.days) || {}, today = new Date(now).toISOString().slice(0, 10);
-  const realSpent = Object.values(days).reduce((a, d) => a + (d.spendUsd || 0), 0);
+  const realSpent = s.real && isFinite(s.real.spendUsd) ? s.real.spendUsd : Object.values(days).reduce((a, d) => a + (d.spendUsd || 0), 0); // total guardado (os dias só ficam 30)
   const stats = Object.entries(ai.stats || {}).map(([k, v]) => ({ tipo: k, conferidas: v.n, acertos: v.hits, acertoPct: v.n ? Math.round(v.hits / v.n * 100) : null }));
   const fp = s.fundPaperSum || null, sc = s.alertScoreSum || null, mm = s.mktMargin || {};
   return {

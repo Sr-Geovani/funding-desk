@@ -62,7 +62,8 @@ export function xmrPaperStep(px, { m, now, btcUsd, xmrUsd, rules = XMR_RULES }) 
   const priced = !!(m && m.rentBtcPerH > 0 && m.revBtcPerH > 0 && p.orderPrice > 0);
   const eOur = priced ? (m.revBtcPerH / p.orderPrice - 1) * 100 : e, outbid = priced && m.rentBtcPerH > p.orderPrice * (1 + rules.outbidPct / 100);
   const lower = () => { if (priced && m.rentBtcPerH < p.orderPrice) p.orderPrice = Math.max(m.rentBtcPerH, p.orderPrice * (1 - rules.downStepPct / 100 * dt / 600e3)); };
-  if (m && m.fast && !p.fastSince) { p.fastSince = now; p.idleAtFast = (p.idleRevUsd || 0) - (p.idleSpentUsd || 0); }
+  if (p.fastSince && !p.goalWin) p.goalWin = p.runs.length < 40 ? { n: 0, spent: 0, rev: 0, pos: 0, read: 0 } : { n: null, spent: p.spentUsd, rev: p.revUsd, pos: null, read: null, approx: now };
+  if (m && m.fast && !p.fastSince) { p.fastSince = now; p.idleAtFast = (p.idleRevUsd || 0) - (p.idleSpentUsd || 0); p.goalWin = { n: 0, spent: 0, rev: 0, pos: 0, read: 0 }; }
   if (p.fastSince && !p.goalCF) p.goalCF = { at: now, conv: p.convFeesUsd || 0, fx: p.fxUsd || 0 }; // venda, envio e variação do XMR entram na meta a partir de 06/11 // início da leitura a cada 3 min: começa a contagem das 30 janelas
   // 1) o intervalo que passou, com a decisão anterior
   if (p.on && dt > 0 && btcUsd > 0) {
@@ -165,6 +166,8 @@ export function xmrPaperStep(px, { m, now, btcUsd, xmrUsd, rules = XMR_RULES }) 
   return { px: p, events };
 
   function close(reason) { // fim da janela: a ordem continua aberta (o saldo dela fica para a próxima janela)
+    if (p.run && p.fastSince && p.run.start >= p.fastSince && p.goalWin) { const G = p.goalWin, r = p.run; G.n = (G.n || 0) + 1; G.spent += r.spentUsd || 0; G.rev += r.revUsd || 0; if (r.revUsd > (r.spentUsd || 0)) G.pos = (G.pos || 0) + 1; G.read = (G.read || 0) + (r.edgePct || 0); }
+    if (p.run) p.runsTotal = (p.runsTotal || p.runs.length) + 1;
     if (p.run) { p.runs.push(Object.assign(p.run, { end: now, reason })); p.runs = p.runs.slice(-40); }
     p.run = null; p.on = false;
   }
@@ -212,13 +215,14 @@ export function xmrSummary(p0, btcUsd, xmrUsd) {
   const fees = (p.feeLog || []).filter((f) => p.fastSince && f.t >= p.fastSince).reduce((a, f) => a + f.usd, 0);
   const goal = { since: p.fastSince || null, n: GR.length, target: G.windows, readPct: GR.length ? GR.reduce((a, r) => a + r.edgePct, 0) / GR.length : null,
     realPct: gs > 0 ? (gr / gs - 1) * 100 : null, posPct: GR.length ? Math.round(GR.filter((r) => r.revUsd > (r.spentUsd || 0)).length / GR.length * 100) : null,
-    windowsUsd: gr - gs, feesUsd: fees, idleUsd: p.fastSince ? (p.idleRevUsd || 0) - (p.idleSpentUsd || 0) - (p.idleAtFast || 0) : 0, rules: G };
+    windowsUsd: p.goalWin ? p.goalWin.rev - p.goalWin.spent : gr - gs, windowsApprox: !!(p.goalWin && p.goalWin.approx), nTotal: p.goalWin && p.goalWin.n !== null ? Math.max(p.goalWin.n, GR.length) : null, feesUsd: fees, idleUsd: p.fastSince ? (p.idleRevUsd || 0) - (p.idleSpentUsd || 0) - (p.idleAtFast || 0) : 0, rules: G };
   goal.convUsd = p.goalCF ? (p.convFeesUsd || 0) - p.goalCF.conv : 0; goal.fxUsd = p.goalCF ? (p.fxUsd || 0) - p.goalCF.fx : 0; goal.cfSince = p.goalCF ? p.goalCF.at : null;
   goal.resultUsd = goal.windowsUsd + goal.idleUsd - fees - goal.convUsd + goal.fxUsd;
   goal.gapPp = goal.readPct !== null && goal.realPct !== null ? goal.readPct - goal.realPct : null;
   const okA = goal.resultUsd > 0, okB = goal.realPct !== null && goal.realPct >= G.minRealPct, okC = goal.posPct !== null && goal.posPct >= G.minPosPct;
   goal.checks = { lucro: okA, margem: okB, positivas: okC };
-  goal.verdict = goal.n < G.windows ? 'em teste' : okA && okB && okC ? 'aprovada para teste real pequeno' : 'reprovada';
+  goal.recent = { n: GR.length, note: 'margem e % de positivas: últimas janelas guardadas (até 40)' };
+  goal.verdict = Math.max(goal.n, goal.nTotal || 0) < G.windows ? 'em teste' : okA && okB && okC ? 'aprovada para teste real pequeno' : 'reprovada';
   // XMR guardado (pool + Kraken): pelo preço de quando foi minerado × preço de agora
   const heldXmr = (p.poolXmr || 0) + (p.krakenXmr || 0), heldNowUsd = xmrUsd > 0 ? heldXmr * xmrUsd : null;
   const run = p.run ? Object.assign({}, p.run, { resultUsd: p.run.revUsd - p.run.spentUsd }) : null;

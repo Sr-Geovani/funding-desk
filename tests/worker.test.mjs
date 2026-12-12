@@ -1986,3 +1986,15 @@ test('reparo: janela em que o mercado ultrapassou a ordem é refeita uma vez e a
   assert.equal(auditState({ paperXmr: r.p, algoTs: 0 }, { now: 1 }).errors, 0);
   assert.equal(repairXmrOutbid(r.p, { btcUsd: btc, xmrUsd: 600 }).notes.length, 0);
 });
+
+test('Monero: a meta soma TODAS as janelas desde o início da leitura de 3 min, não só as 40 guardadas (antes os custos de todo o período eram comparados com o lucro de 40 janelas)', async () => {
+  const { xmrPaperStep, xmrSummary } = await import('../worker/src/paperxmr.js');
+  const T = Date.UTC(2026, 11, 1), M = 60e3, m = (e) => ({ algo: 'RANDOMXMONERO', edgePct: e, rentBtcPerH: 4.6e-10, revBtcPerH: 4.6e-10 * (1 + e / 100), marketUsdDay: 50000, fast: true });
+  let p = null, t = T;
+  for (let w = 0; w < 60; w++) { for (const e of [5, 5, -1]) { p = xmrPaperStep(p, { m: m(e), now: t, btcUsd: 80000, xmrUsd: 600 }).px; t += 3 * M; } t += 30 * M; }
+  const S = xmrSummary(p, 80000, 600), G = S.goal;
+  assert.equal(p.runs.length, 40, 'o histórico de janelas guarda 40');
+  assert.equal(G.nTotal, 60); assert.ok(Math.abs(G.windowsUsd - (p.goalWin.rev - p.goalWin.spent)) < 1e-9);
+  assert.ok(G.windowsUsd > S.lastRuns.reduce((a, r) => a + r.resultUsd, 0), 'soma mais que as janelas guardadas');
+  assert.equal(G.verdict, G.checks.lucro && G.checks.margem && G.checks.positivas ? 'aprovada para teste real pequeno' : 'reprovada');
+});

@@ -1816,7 +1816,7 @@ function renderLink(){
 function renderBrain(){
   var el=$('h_brain');if(!el)return;var st=ops.status,S=st&&st.state,cfg=(st&&st.config)||{};if(!S){el.hidden=true;return}el.hidden=false;
   var m=S.market||{},X=S.xmr,ps=S.paperSniper||{},fp=S.fundPaper&&S.fundPaper.summary,ai=S.ai||{},J=S.jarbas||{},P=S.ppsOps||{},AM=S.algoMapNow||[],FR=(S.frontsPaper&&S.frontsPaper.f)||{};
-  var enter=cfg.xmrEnterPct===undefined?2:cfg.xmrEnterPct,realSpent=Object.values((S.real&&S.real.days)||{}).reduce(function(a,d){return a+(d.spendUsd||0)},0);
+  var enter=cfg.xmrEnterPct===undefined?2:cfg.xmrEnterPct,realSpent=S.real&&isFinite(S.real.spendUsd)?S.real.spendUsd:Object.values((S.real&&S.real.days)||{}).reduce(function(a,d){return a+(d.spendUsd||0)},0); // total guardado (os dias só ficam 30)
   var ppsAll=Object.keys(P).map(function(k){return P[k]}).concat(X?[X]:[]),ppsRes=ppsAll.reduce(function(a,x){return a+(x.resultUsd||0)},0),ppsOn=ppsAll.some(function(x){return x.on});
   var ppsBest=AM.filter(function(a){return a.algo!=='SHA256ASICBOOST'&&isFinite(a.edgePct)}).sort(function(a,b){return b.edgePct-a.edgePct})[0];
   var weak=Object.keys(ai.stats||{}).filter(function(k){var x=ai.stats[k];return x.n>=8&&x.hits/x.n<0.4}).length;
@@ -1867,13 +1867,13 @@ function renderBrain(){
 }
 // Meta do Monero antes de qualquer dinheiro: 30 janelas com a leitura de 3 min e a regra escrita antes dos dados.
 function goalHTML(G){
-  if(!G)return '';var R=G.rules||{windows:30,minRealPct:1,minPosPct:70},n=G.n||0,w=Math.min(100,n/R.windows*100),ck=G.checks||{};
+  if(!G)return '';var R=G.rules||{windows:30,minRealPct:1,minPosPct:70},n=G.nTotal||G.n||0,w=Math.min(100,n/R.windows*100),ck=G.checks||{};
   var mark=function(ok,txt){return '<div class="note">'+(n<R.windows?'○':ok?'✓':'✗')+' '+txt+'</div>'};
   var cls=G.verdict==='reprovada'?'bad':G.verdict==='em teste'?'':'ok';
   return '<div class="box" style="margin-top:8px"><div class="row between" style="align-items:baseline"><b>Meta antes do dinheiro: '+n+' de '+R.windows+' janelas</b><span class="chip '+cls+'">'+esc(G.verdict)+'</span></div>'+
     '<div style="height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0"><div style="height:100%;width:'+w.toFixed(0)+'%;background:var(--accent)"></div></div>'+
     '<div class="note" style="margin-bottom:4px">Só contam as janelas com a margem lida a cada 3 min'+(G.since?' (desde '+dt2(G.since)+')':' (começa na próxima leitura)')+'. Margem lida '+(G.readPct!==null?pct(G.readPct,1):'—')+' × que rendeu '+(G.realPct!==null?pct(G.realPct,1):'—')+(G.gapPp!==null&&G.gapPp!==undefined?' (diferença '+nf(G.gapPp,1)+' p.p.)':'')+'.</div>'+
-    mark(ck.lucro,'lucro depois da taxa de ordem e da espera: '+((G.resultUsd>=0?'+':'')+usd(G.resultUsd||0)))+
+    mark(ck.lucro,'lucro de todas as janelas desde o início, depois das taxas de ordem, da espera, da venda e da variação do XMR: '+((G.resultUsd>=0?'+':'')+usd(G.resultUsd||0))+(G.windowsApprox?' (inclui ~1 dia antes da leitura de 3 min)':''))+
     mark(ck.margem,'margem que rendeu de pelo menos '+pct(R.minRealPct,0))+
     mark(ck.positivas,'pelo menos '+R.minPosPct+'% das janelas positivas'+(G.posPct!==null&&G.posPct!==undefined?' (agora '+G.posPct+'%)':''))+
     '<div class="note" style="margin-top:4px">Regra escrita em 05/11, antes dos dados. Aprovada = teste real pequeno quando houver capital; reprovada = a frente não vale o risco.</div></div>';
@@ -1919,7 +1919,7 @@ function renderLab(){
 // Placar das frentes com lastro: resultado real/simulado, histórico e veredito (como um relatório de mesa).
 function placarHTML(S,cfg){
   var m=S.market||{},mm=S.mktMargin||{},ps=S.paperSniper||{},fp=S.fundPaper&&S.fundPaper.summary,X=S.xmr,P=S.ppsOps||{},H=(S.scan&&S.scan.hist)||{},LM=S.marginLastro||{};
-  var real=Object.values((S.real&&S.real.days)||{}).reduce(function(a,d){return a+(d.spendUsd||0)},0),pps=Object.keys(P).map(function(k){return P[k]}).concat(X?[X]:[]);
+  var real=S.real&&isFinite(S.real.spendUsd)?S.real.spendUsd:Object.values((S.real&&S.real.days)||{}).reduce(function(a,d){return a+(d.spendUsd||0)},0),pps=Object.keys(P).map(function(k){return P[k]}).concat(X?[X]:[]);
   var ppsRes=pps.reduce(function(a,x){return a+(x.resultUsd||0)},0),ppsSp=pps.reduce(function(a,x){return a+(x.spentUsd||0)},0);
   var FR=(S.frontsPaper&&S.frontsPaper.f)||{},YL=(S.market2&&S.market2.yields)||{},ys=Object.keys(FR).map(function(k){return FR[k].rate}).concat(Object.keys(YL).map(function(k){return YL[k]&&YL[k].apy})).filter(isFinite).sort(function(a,b){return b-a}),cdi=(S.fronts&&S.fronts.cdi)||13.65;
   var sh=H.SHA256ASICBOOST,lk=Object.keys(LM).filter(function(k){return LM[k].horas>=6}).sort(function(a,b){return LM[b].acima2Pct-LM[a].acima2Pct})[0];
