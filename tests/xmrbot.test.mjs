@@ -65,3 +65,9 @@ test('Braiins: preço de corte de quem vende = oferta mais cara sendo atendida (
   const b = braiinsOf({ bids: [{ price_sat: 119080000, hr_matched_ph: 17 }, { price_sat: 47239000, hr_matched_ph: 13 }], asks: [{ price_sat: 46490000, hr_matched_ph: 52 }, { price_sat: 47429000, hr_matched_ph: 400 }, { price_sat: 48000000, hr_matched_ph: 0 }] }, { last_avg_price_sat: 55595569 });
   assert.equal(b.clearEH, 0.47429); assert.ok(b.avgEH > 0.55);
 });
+
+test('arbitragem de hash: rota para a MRR com pouca procura não avisa', () => {
+  const r = [{ id: 'br>mrr', label: 'x', buyEH: 0.474, sellEH: 0.478, netPct: 0.76, utilPct: 1.3 }];
+  let h = hashArbStep(null, { now: 1, routes: r }); h = hashArbStep(h.hashArb, { now: 2, routes: r });
+  assert.equal(h.events.length, 0); assert.equal(h.hashArb.by['br>mrr'].conf, 1);
+});

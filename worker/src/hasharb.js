@@ -32,7 +32,9 @@ export function hashArbStep(prev, { now, routes }) {
   for (const r of routes) {
     if (r.id.endsWith('>mine')) continue;
     const b = H.by[r.id] || (H.by[r.id] = { label: r.label, n: 0, pos: 0, conf: 0, max: -Infinity });
-    b.n++; if (r.netPct > 0) b.pos++; if (r.netPct > 0 && seen.has(r.id)) { b.conf++; if (!H.told || now - H.told > 6 * 3600e3) { H.told = now; events.push(`Arbitragem de hash: ${r.label} fecharia com ${r.netPct.toFixed(2).replace('.', ',')}% depois das taxas e da perda de shares, confirmada em duas leituras (compra ${r.buyEH}, venda ${r.sellEH} BTC por EH/s por dia).`); } }
+    // MRR com pouca procura (menos de 20% das máquinas alugadas): a conta fecha no papel, mas ninguém aluga — não avisa
+    const thinMrr = r.id.endsWith('>mrr') && !(r.utilPct >= 20);
+    b.n++; if (r.netPct > 0) b.pos++; if (r.netPct > 0 && seen.has(r.id)) { b.conf++; if (!thinMrr && (!H.told || now - H.told > 6 * 3600e3)) { H.told = now; events.push(`Arbitragem de hash: ${r.label} fecharia com ${r.netPct.toFixed(2).replace('.', ',')}% depois das taxas e da perda de shares, confirmada em duas leituras (compra ${r.buyEH}, venda ${r.sellEH} BTC por EH/s por dia).`); } }
     b.max = Math.max(b.max, r.netPct); b.last = r.netPct;
   }
   H.lastPos = routes.filter((r) => r.netPct > 0 && !r.id.endsWith('>mine')).map((r) => r.id);
