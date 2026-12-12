@@ -48,8 +48,9 @@ test('robô do Monero: sem pool não opera; sem saldo avisa; três erros seguido
 });
 
 test('arbitragem de hash: rotas líquidas de taxa e perda de share; só confirma o que se repete', () => {
-  const R = hashArbRoutes({ nh: { bidEH: 0.466, medianEH: 0.4681 }, br: { matchEH: 0.4795, avgEH: 0.476 }, mrr: { suggestedEH: 0.4933, availPH: 56176, rentedPH: 722 }, breakEvenEH: 0.4262 });
-  const a = R.find((x) => x.id === 'nh>br'); close(a.netPct, (0.476 * 0.99 / (0.466 * 1.03) - 1) * 100, 1e-3);
+  // dados reais da Braiins de 12/12: ofertas atendidas até 0,4743; compradores pagando em média 0,556 (lances até 1,19)
+  const R = hashArbRoutes({ nh: { bidEH: 0.466, medianEH: 0.4681 }, br: { matchEH: 0.47239, avgEH: 0.556, clearEH: 0.47429, bestAskEH: 0.4649 }, mrr: { suggestedEH: 0.4933, availPH: 56176, rentedPH: 722 }, breakEvenEH: 0.4262 });
+  const a = R.find((x) => x.id === 'nh>br'); close(a.netPct, (0.47429 * 0.99 / (0.466 * 1.03) - 1) * 100, 1e-3); assert.ok(a.netPct < 0, 'a média dos compradores (0,556) não entra como preço de venda');
   const c = R.find((x) => x.id === 'nh>mrr'); assert.ok(c.utilPct > 1 && c.utilPct < 2);
   assert.ok(R.every((x) => x.netPct < 0), 'hoje nenhuma rota fecha');
   const good = [{ id: 'nh>br', label: 'x', buyEH: 0.4, sellEH: 0.42, netPct: 5 }];
@@ -58,3 +59,9 @@ test('arbitragem de hash: rotas líquidas de taxa e perda de share; só confirma
 });
 
 function close(a, b, eps) { assert.ok(Math.abs(a - b) <= eps, `esperado ${b}, veio ${a}`); }
+
+test('Braiins: preço de corte de quem vende = oferta mais cara sendo atendida (não a média dos compradores)', async () => {
+  const { braiinsOf } = await import('../worker/src/hashmarkets.js');
+  const b = braiinsOf({ bids: [{ price_sat: 119080000, hr_matched_ph: 17 }, { price_sat: 47239000, hr_matched_ph: 13 }], asks: [{ price_sat: 46490000, hr_matched_ph: 52 }, { price_sat: 47429000, hr_matched_ph: 400 }, { price_sat: 48000000, hr_matched_ph: 0 }] }, { last_avg_price_sat: 55595569 });
+  assert.equal(b.clearEH, 0.47429); assert.ok(b.avgEH > 0.55);
+});

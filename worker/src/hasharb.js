@@ -11,7 +11,9 @@ export function hashArbRoutes({ nh, br, mrr, breakEvenEH = null, fees = HASH_FEE
   const out = [], f = (p) => p / 100;
   const add = (id, label, buy, sell, extra) => { if (buy > 0 && sell > 0) out.push(Object.assign({ id, label, buyEH: +buy.toFixed(5), sellEH: +sell.toFixed(5), netPct: +((sell / buy - 1) * 100).toFixed(3) }, extra || {})); };
   const nhBuy = nh && nh.bidEH ? nh.bidEH * (1 + f(fees.nhBuyPct)) : null, nhSell = nh && (nh.medianEH || nh.fillEH) ? (nh.medianEH || nh.fillEH) * (1 - f(fees.nhSellPct)) * (1 - f(fees.shareLossPct)) : null;
-  const brPx = br && (br.matchEH || br.avgEH), brBuy = brPx ? brPx * (1 + f(fees.brBuyPct)) : null, brSell = br && (br.avgEH || br.matchEH) ? (br.avgEH || br.matchEH) * (1 - f(fees.brSellPct)) * (1 - f(fees.shareLossPct)) : null;
+  // Braiins (12/12, corrigido): quem vende recebe a própria oferta e só é atendido até o preço de corte das ofertas; quem
+  // compra precisa dar lance pelo menos nesse corte. A média paga pelos compradores (lances até 1,19) não é preço de venda.
+  const brCut = br && (br.clearEH || br.bestAskEH), brBuy = brCut ? brCut * (1 + f(fees.brBuyPct)) : null, brSell = brCut ? brCut * (1 - f(fees.brSellPct)) * (1 - f(fees.shareLossPct)) : null;
   const mrrSell = mrr && (mrr.suggestedEH || mrr.lowestEH) ? (mrr.suggestedEH || mrr.lowestEH) * (1 - f(fees.mrrOwnerPct)) * (1 - f(fees.shareLossPct)) : null;
   const util = mrr && mrr.availPH > 0 ? +(mrr.rentedPH / mrr.availPH * 100).toFixed(1) : null;
   add('nh>br', 'aluga na NiceHash, entrega na Braiins', nhBuy, brSell);
@@ -24,8 +26,8 @@ export function hashArbRoutes({ nh, br, mrr, breakEvenEH = null, fees = HASH_FEE
 
 // Persistência: só conta o que continua positivo na leitura seguinte (3 min); guarda frequência e máximo por rota.
 export function hashArbStep(prev, { now, routes }) {
-  // v2 (12/12): recomeça sem as leituras feitas com preço velho da Braiins
-  const H = prev && prev.since && prev.v === 2 ? JSON.parse(JSON.stringify(prev)) : { v: 2, since: now, scans: 0, by: {}, series: [] }, seen = new Set(H.lastPos || []), events = [];
+  // v3 (12/12): recomeça sem as leituras com preço velho e com a média dos compradores da Braiins
+  const H = prev && prev.since && prev.v === 3 ? JSON.parse(JSON.stringify(prev)) : { v: 3, since: now, scans: 0, by: {}, series: [] }, seen = new Set(H.lastPos || []), events = [];
   H.scans++;
   for (const r of routes) {
     if (r.id.endsWith('>mine')) continue;

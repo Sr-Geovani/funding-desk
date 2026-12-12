@@ -17,6 +17,9 @@ export function braiinsOf(book, stats) {
     availPH: stats && isFinite(stats.hash_rate_available_10m_ph) ? stats.hash_rate_available_10m_ph : asks.reduce((a, x) => a + (x.hr_available_ph || 0), 0),
     matchedPH: stats && isFinite(stats.hash_rate_matched_10m_ph) ? stats.hash_rate_matched_10m_ph : matched.reduce((a, x) => a + x.hr_matched_ph, 0),
     avgEH: stats && isFinite(stats.last_avg_price_sat) ? stats.last_avg_price_sat / sat : null,
+    // preço de corte do lado de quem VENDE: a oferta mais cara que está sendo atendida. Um vendedor novo só recebe se ofertar
+    // até aqui; a média acima é o que os compradores pagam (cada um paga o próprio lance, até 1,19) e não serve para quem vende.
+    clearEH: (() => { const m = asks.filter((a) => a.hr_matched_ph > 0); return m.length ? Math.max(...m.map((a) => a.price_sat)) / sat : (asks.length ? Math.min(...asks.map((a) => a.price_sat)) / sat : null); })(),
     feePct: BRAIINS_FEE_PCT
   };
 }
