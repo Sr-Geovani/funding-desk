@@ -83,7 +83,25 @@ export function fundPaperStep(pf, { rows, best, now, fees, rules = FUND_RULES, l
 }
 
 // Resumo para a tela (todas as fechadas guardadas + abertas).
-export function fundPaperSummary(p, fees) {
+// Meta antes do dinheiro (12/12), no mesmo espírito da do Monero. Escrita DEPOIS de 42 dias de dados, por isso mais dura:
+//  1) pelo menos 30 operações fechadas;
+//  2) lucro com execução realista (uma perna a mercado na entrada e na saída);
+//  3) sem sorte: ainda no lucro tirando as 3 melhores operações (hoje o resultado vem quase todo de 2);
+//  4) rende pelo menos o que a renda fixa daria: o capital reservado (3 operações × US$1.000) precisa render ao ano o CDI
+//     depois do IR (CDB) já convertido para quem paga 15% de IR no exterior.
+export const FUND_GOAL = { ops: 30, dropTop: 3, cdiDefault: 13.65 };
+export function fundGoal(nets, { since, openNetUsd = 0, now = Date.now(), cdiPct, rules = FUND_RULES } = {}) {
+  const n = nets.length, net = nets.reduce((a, x) => a + x, 0);
+  const sorted = nets.slice().sort((a, b) => b - a), top = sorted.slice(0, FUND_GOAL.dropTop), noTop = net - top.reduce((a, x) => a + x, 0);
+  const cdi = isFinite(cdiPct) && cdiPct > 0 ? cdiPct : FUND_GOAL.cdiDefault, barPct = cdi * 0.825 / 0.85;
+  const days = since ? Math.max(1, (now - since) / 864e5) : null, capital = rules.capital * rules.maxOpen;
+  const aprPct = days ? (net + openNetUsd) / capital * 365 / days * 100 : null;
+  const checks = { lucro: net > 0, semSorte: n > FUND_GOAL.dropTop && noTop > 0, renda: aprPct !== null && aprPct >= barPct };
+  const verdict = n < FUND_GOAL.ops ? 'em teste' : checks.lucro && checks.semSorte && checks.renda ? 'aprovada' : 'reprovada';
+  return { n, target: FUND_GOAL.ops, netUsd: net, topUsd: top, noTopUsd: noTop, aprPct, barPct, cdiPct: cdi, capitalUsd: capital, days, checks, verdict };
+}
+
+export function fundPaperSummary(p, fees, opts = {}) {
   if (!p) return null;
   const c = p.closed || [], wins = c.filter((x) => x.netUsd > 0).length;
   const net = c.reduce((a, x) => a + x.netUsd, 0), hours = c.reduce((a, x) => a + (x.closedAt - x.openedAt) / 3600e3, 0);
@@ -95,6 +113,7 @@ export function fundPaperSummary(p, fees) {
   const netMixed = c.reduce((a, x) => a + x.netUsd - extra(x), 0);
   return { since: p.since, closed: c.length, wins, netUsd: net, avgHours: c.length ? hours / c.length : 0, open: (p.open || []).length, openNetUsd: openNet,
     netMixedUsd: netMixed, winsMixed: c.filter((x) => x.netUsd - extra(x) > 0).length,
+    goal: fundGoal(c.map((x) => x.netUsd - extra(x)), { since: p.since, openNetUsd: openNet, now: opts.now, cdiPct: opts.cdiPct }),
     // totais para o quadro financeiro: o que entrou (funding recebido) e o que saiu (taxas), fechadas + abertas
     fundingUsd: c.concat(p.open || []).reduce((a, x) => a + (x.fundingUsd || 0), 0), feesUsd: c.concat(p.open || []).reduce((a, x) => a + (x.feesUsd || 0), 0),
     capitalUsd: (p.open || []).length * FUND_RULES.capital };

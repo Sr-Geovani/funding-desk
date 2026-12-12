@@ -695,6 +695,7 @@ function loadOps(){
     if(r[3].ok)ops.pools=r[3].v.list||[];else ops.err.pools=r[3].e.message;
     if(r[4].ok)ops.log=r[4].v.log||[];
     renderOps();renderHome();renderMine();renderAcct();renderRadar();renderRobo();renderWindow();renderHeat();renderAI();renderNext();renderAct();renderHashMkts();renderFronts();renderEntry();renderBPlan();renderExec();renderRTest();renderReady();
+    try{renderFundGoal()}catch(e){console.error('meta do funding',e)}
   });
 }
 // Dados do servidor em qualquer aba: 30 s em Operar, 60 s nas outras. Ao voltar do segundo plano (iPhone deixa o app
@@ -1950,6 +1951,29 @@ function placarHTML(S,cfg){
 // Moedas PPS: o mapa da frente que tem janelas positivas, como fizemos com o BCH. Lastro das janelas desde 30/10
 // (mapa de outras moedas), operação "como real", margem hora a hora, preço do hash no ano e tempo até o pagamento.
 // Candidatos a "novo Monero": moedas pequenas com pool que paga por share, mesma conta e mesma meta de 30 janelas.
+// Meta do funding antes do dinheiro (12/12): mesmo critério do Monero, para as 3 versões do robô simulado.
+function renderFundGoal(){
+  var el=$('fund_goal');if(!el)return;var S=ops.status&&ops.status.state;if(!S){el.hidden=true;return}
+  var V=[['Regras',S.fundPaper],['Regras + IA',S.fundPaperAI],['Com Lighter (taxa zero)',S.fundPaperLT]].filter(function(v){return v[1]&&v[1].summary&&v[1].summary.goal});
+  if(!V.length){el.hidden=true;return}el.hidden=false;
+  var G0=V[0][1].summary.goal,mk=function(g,ok){return g.n<g.target?'<span class="note">'+(ok?'✓':'✗')+'</span>':ok?'<span class="good">✓</span>':'<span class="bad">✗</span>'};
+  var cls=function(v){return v==='aprovada'?'ok':v==='reprovada'?'bad':''};
+  var rows=V.map(function(v){var s=v[1].summary,g=s.goal,c=g.checks||{};
+    return '<tr><td><b>'+esc(v[0])+'</b><div class="note">'+s.closed+' fechadas, '+s.open+' abertas</div></td>'+
+      '<td>'+g.n+' de '+g.target+'</td>'+
+      '<td>'+mk(g,c.lucro)+' '+signUsd(g.netUsd)+'</td>'+
+      '<td>'+mk(g,c.semSorte)+' '+signUsd(g.noTopUsd)+'<div class="note">3 maiores: '+(g.topUsd||[]).map(function(x){return signUsd(x)}).join(', ')+'</div></td>'+
+      '<td>'+mk(g,c.renda)+' '+(g.aprPct!==null?pctp(g.aprPct,1):'—')+'</td>'+
+      '<td><span class="chip '+cls(g.verdict)+'">'+esc(g.verdict)+'</span></td></tr>'}).join('');
+  el.innerHTML='<div class="eyebrow">Meta antes do dinheiro · funding</div><div class="lead">Mesmo critério do Monero: só vira dinheiro de verdade se passar em tudo</div>'+
+    '<div class="scroll" style="margin-top:8px"><table style="font-size:12px"><tr><th>Robô</th><th>Operações</th><th>Lucro realista</th><th>Sem as 3 maiores</th><th>Rende ao ano</th><th>Meta</th></tr>'+rows+'</table></div>'+
+    '<div class="stack" style="gap:2px;margin-top:8px">'+
+    '<div class="note"><b>1.</b> Pelo menos '+G0.target+' operações fechadas.</div>'+
+    '<div class="note"><b>2.</b> Lucro com execução realista: uma perna a mercado na entrada e na saída (ordem limite pode não executar).</div>'+
+    '<div class="note"><b>3.</b> Sem depender de sorte: continua no lucro tirando as 3 melhores operações.</div>'+
+    '<div class="note"><b>4.</b> Rende pelo menos a renda fixa: o capital reservado ('+usd(G0.capitalUsd,0)+', 3 operações de US$1.000) precisa render '+pctp(G0.barPct,1)+' ao ano, que é o CDI ('+pctp(G0.cdiPct,2)+') depois do IR, convertido para quem paga 15% de IR no exterior.</div>'+
+    '<div class="note" style="margin-top:4px">Regra escrita em 12/12, depois de 42 dias de dados; por isso é mais dura que a do Monero (o item 3 existe porque hoje o resultado vem quase todo de 2 operações). Enquanto não chega a '+G0.target+' operações, os sinais ✓/✗ mostram como estaria hoje.</div></div>';
+}
 function renderCand(){
   var el=$('pps_cand');if(!el)return;var S=ops.status&&ops.status.state;if(!S){el.hidden=true;return}
   var P=S.ppsOps||{},C=Object.keys(P).filter(function(k){return P[k].candidate}).map(function(k){return Object.assign({key:k},P[k])}),X=S.xmr;

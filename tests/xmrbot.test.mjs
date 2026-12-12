@@ -71,3 +71,22 @@ test('arbitragem de hash: rota para a MRR com pouca procura não avisa', () => {
   let h = hashArbStep(null, { now: 1, routes: r }); h = hashArbStep(h.hashArb, { now: 2, routes: r });
   assert.equal(h.events.length, 0); assert.equal(h.hashArb.by['br>mrr'].conf, 1);
 });
+
+// Meta do funding (12/12): 30 operações, lucro realista, sem as 3 maiores, rende acima da renda fixa.
+import { fundGoal, fundPaperSummary } from '../worker/src/paperfund.js';
+test('meta do funding: em teste, sorte e aprovação', () => {
+  const day = 864e5, now = 50 * day;
+  const lucky = [80, 67, 15].concat(Array(23).fill(-0.5));
+  let g = fundGoal(lucky, { since: now - 42 * day, now, cdiPct: 13.65 });
+  assert.equal(g.verdict, 'em teste'); assert.equal(g.checks.lucro, true); assert.equal(g.checks.semSorte, false);
+  g = fundGoal(lucky.concat(Array(10).fill(-0.5)), { since: now - 42 * day, now, cdiPct: 13.65 });
+  assert.equal(g.verdict, 'reprovada');
+  const steady = Array(40).fill(4);
+  g = fundGoal(steady, { since: now - 40 * day, now, cdiPct: 13.65 });
+  assert.ok(Math.abs(g.barPct - 13.65 * 0.825 / 0.85) < 1e-9);
+  assert.ok(g.aprPct > g.barPct); assert.equal(g.verdict, 'aprovada');
+  g = fundGoal(Array(40).fill(0.5), { since: now - 40 * day, now, cdiPct: 13.65 });
+  assert.equal(g.checks.renda, false); assert.equal(g.verdict, 'reprovada');
+  const s = fundPaperSummary({ since: now - 10 * day, open: [], closed: [{ netUsd: 5, s: 'binance', l: 'bybit', notional: 1000, openedAt: 0, closedAt: day }] }, {}, { now });
+  assert.equal(s.goal.n, 1); assert.equal(s.goal.verdict, 'em teste');
+});
