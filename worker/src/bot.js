@@ -7,6 +7,8 @@ export const DEFAULT_CONFIG = {
   // 'real' envia as duas pernas (ordem limite que executa na hora ou cancela). Travas: valor por operação, limite do dia e
   // margem líquida mínima; se uma perna sair e a outra não, o robô se desliga sozinho.
   arbMode: 'off', arbMaxTradeUsd: 50, arbMaxDayUsd: 200, arbMinNetPct: 0.1,
+  // Robô real do Monero (12/12): nasce desligado; repete na NiceHash as janelas da operação simulada.
+  xmrMode: 'off', xmrPoolId: '', xmrOrderBtc: 0.001, xmrMaxDayUsd: 60,
   mode: 'observe',          // 'off' | 'observe' (calcula e registra, não executa) | 'active'
   payoutAddress: '',        // endereço BCH que recebe a recompensa (coinbase)
   poolId: '',               // pool cadastrado na NiceHash para ordens novas
@@ -89,6 +91,9 @@ export function sanitizeConfig(input = {}, prev = DEFAULT_CONFIG, limits = limit
   num('xmrSimBtc', 0, 1); num('xmrEnterPct', -5, 50);
   if (input.xmrAlerts !== undefined) c.xmrAlerts = !!input.xmrAlerts;
   if (input.arbMode !== undefined) { if (['off', 'ensaio', 'real'].includes(input.arbMode)) c.arbMode = input.arbMode; else errors.push('arbMode inválido'); }
+  if (input.xmrMode !== undefined) { if (['off', 'ensaio', 'real'].includes(input.xmrMode)) c.xmrMode = input.xmrMode; else errors.push('xmrMode inválido'); }
+  if (input.xmrPoolId !== undefined) c.xmrPoolId = String(input.xmrPoolId).slice(0, 64);
+  num('xmrOrderBtc', 0.001, 0.003); num('xmrMaxDayUsd', 5, 300);
   num('arbMaxTradeUsd', 10, 2000); num('arbMaxDayUsd', 10, 10000); num('arbMinNetPct', 0.02, 5);
   if (c.arbMaxDayUsd < c.arbMaxTradeUsd) errors.push('o limite do dia da arbitragem não pode ser menor que o valor por operação');
   if (input.autoCreate !== undefined) c.autoCreate = !!input.autoCreate;

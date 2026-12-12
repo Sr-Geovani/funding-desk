@@ -22,6 +22,8 @@ import { arbSources, arbQuotes, arbStep, arbSummary, VENUES as ARB_VENUES } from
 import { defiSources, defiStep } from './defi.js';
 import { execStep as arbExecStep, checkKey, ADAPTERS as ARB_ADAPTERS, EXEC_VENUES } from './arbexec.js';
 import { braiinsOf, mrrOf, stratumCheck } from './hashmarkets.js';
+import { hashArbRoutes, hashArbStep } from './hasharb.js';
+import { xmrBotStep, xmrBotSummary } from './xmrbot.js';
 import { macroOf, marketPanorama } from './panorama.js';
 import { entryChecklist } from './entry.js';
 import { aiReport } from './report.js';
@@ -194,6 +196,35 @@ export async function defiScan(env, opts = {}) {
   const res = await Promise.all(defiSources().map(get)), errs = {};
   for (const r of res) if (!r.ok) errs[r.src.k] = r.err;
   const d = defiStep(await kvGet(env, 'defi', null), { now, results: res, errs });
+  // robô real do Monero: segue a janela da simulação gravada no ciclo anterior (até 4 min)
+  try {
+    const cfgX = await getConfig(env), stX = await kvGet(env, 'state', {});
+    if ((cfgX.xmrMode || 'off') !== 'off' && hasKeys(env) && stX.paperXmr && stX.xmrM && now - stX.xmrM.at < 4 * 60e3) {
+      const base = env.NH_BASE || NH_HOSTS[env.NH_ENV === 'prod' ? 'prod' : 'test'];
+      const nhX = createClient({ base, key: env.NH_API_KEY, secret: env.NH_API_SECRET, org: env.NH_ORG_ID, algorithm: 'RANDOMXMONERO', fetchFn });
+      const xb = await xmrBotStep(await kvGet(env, 'xmrBot', null), { cfg: cfgX, sim: stX.paperXmr, m: stX.xmrM, nh: nhX, now, btcUsd: (stX.market || {}).btcUsd });
+      await kvPut(env, 'xmrBot', xb.bot);
+      for (const e of xb.events) { await notify(env, e, fetchFn); await appendLog(env, [{ t: now, kind: /REAL/.test(e) ? 'acao' : 'simulado', text: e }]); }
+    }
+  } catch (e) { await appendLog(env, [{ t: now, kind: 'erro', text: 'robô do Monero: ' + (e.message || e) }]); }
+  // mercados de hash (Braiins e MRR) + rotas de arbitragem com o livro da NiceHash do último ciclo
+  try {
+    const cfg = await getConfig(env), st = await kvGet(env, 'state', {});
+    if (cfg.hashMarkets !== false) {
+      const hp = (env.HP_URL || 'https://hashpower.braiins.com').replace(/\/$/, ''), mr = (env.MRR_URL || 'https://www.miningrigrentals.com').replace(/\/$/, '');
+      const gj = (u) => fetchFn(u, { headers: { accept: 'application/json', 'user-agent': 'funding-desk/1.0' } }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+      const [hb, hs, mi] = await Promise.all([gj(hp + '/v1/spot/orderbook'), gj(hp + '/v1/spot/stats'), gj(mr + '/api/v2/info/algos/sha256ab?currency=BTC')].map(settle));
+      const old = await kvGet(env, 'hashMkts', null);
+      const HM = { at: now, braiins: hb.ok ? braiinsOf(hb.v, hs.ok ? hs.v : null) : (old && old.braiins) || null, mrr: mi.ok ? mrrOf(mi.v) : (old && old.mrr) || null,
+        err: [hb.ok ? null : 'Braiins: ' + hb.e, mi.ok ? null : 'MRR: ' + mi.e].filter(Boolean) };
+      await kvPut(env, 'hashMkts', HM);
+      const mk = st.market || {};
+      const routes = hashArbRoutes({ nh: mk.bidEH ? { bidEH: mk.bidEH, medianEH: mk.medianEH, fillEH: mk.fillEH } : null, br: HM.braiins, mrr: HM.mrr, breakEvenEH: mk.breakEvenEH || null });
+      const ha = hashArbStep(await kvGet(env, 'hashArb', null), { now, routes });
+      await kvPut(env, 'hashArb', ha.hashArb);
+      for (const e of ha.events) { await notify(env, e, fetchFn); await appendLog(env, [{ t: now, kind: 'simulado', text: e }]); }
+    }
+  } catch (e) { await appendLog(env, [{ t: now, kind: 'erro', text: 'mercados de hash: ' + (e.message || e) }]); }
   await kvPut(env, 'defi', d.defi);
   for (const e of d.events.slice(0, 2)) await notify(env, e, fetchFn);
   if (d.events.length) await appendLog(env, d.events.map((text) => ({ t: now, kind: 'simulado', text })));
@@ -715,6 +746,7 @@ export async function tick(env, opts = {}) {
 
   // Outras moedas (simulado, pool PPS): a cada 15 min, com o mapa de mineração (a mesma conta do painel).
   let algoPaper = state.algoPaper || null, algoTs = state.algoTs || 0, algoMap = state.algoMap || [], algoRan = false, paperXmr = state.paperXmr || null, xmrUsd = state.xmrUsd || null, ppsOps = state.ppsOps || null;
+  let xmrM = state.xmrM || null;
   if (paperXmr && prices.ok) { const rx = repairXmrOutbid(JSON.parse(JSON.stringify(paperXmr)), { btcUsd: prices.v.btcUsd, xmrUsd }); paperXmr = rx.p; for (const n of rx.notes) log.push({ t: now, kind: 'acao', text: 'Correção do histórico: ' + n }); }
   if (cfg.algoPaper !== false && prices.ok && now - algoTs >= 15 * 60e3) {
     const pub = (env.NH_BASE || 'https://api2.nicehash.com').replace(/\/$/, '');
@@ -735,6 +767,7 @@ export async function tick(env, opts = {}) {
       // Operação Monero simulada como real (carteira virtual, ordem, pool PPS e saques)
       const xc = Object.values((res[0].v && res[0].v.coins) || {}).find((c) => c && c.tag === 'XMR');
       xmrUsd = xc && +xc.exchange_rate > 0 ? +xc.exchange_rate * prices.v.btcUsd : (state.xmrUsd || null);
+      { const mx0 = map.find((x) => x.algo === 'RANDOMXMONERO'); if (mx0) xmrM = { rentBtcPerH: mx0.rentBtcPerH, revBtcPerH: mx0.revBtcPerH, edgePct: mx0.edgePct, at: now }; }
       const xr = xmrPaperStep(paperXmr, { m: map.find((x) => x.algo === 'RANDOMXMONERO'), now, btcUsd: prices.v.btcUsd, xmrUsd,
         rules: Object.assign({}, XMR_RULES, cfg.xmrSimBtc > 0 ? { walletBtc: cfg.xmrSimBtc } : {}, isFinite(cfg.xmrEnterPct) ? { enterPct: cfg.xmrEnterPct } : {}) });
       paperXmr = xr.px;
@@ -766,6 +799,7 @@ export async function tick(env, opts = {}) {
       const rent = b && (b.median || b.fill) ? (b.median || b.fill) * (1 + fee) : null;
       if (rent) {
         const mkUsd = b.btcDay * prices.v.btcUsd, m3 = Object.assign({}, mx, { edgePct: (mx.revBtcPerH / rent - 1) * 100, rentBtcPerH: rent, marketUsdDay: mkUsd, thin: b.paying < 5 || mkUsd < 1000, fast: true });
+        xmrM = { rentBtcPerH: m3.rentBtcPerH, revBtcPerH: m3.revBtcPerH, edgePct: m3.edgePct, at: now };
         const xr = xmrPaperStep(paperXmr, { m: m3, now, btcUsd: prices.v.btcUsd, xmrUsd,
           rules: Object.assign({}, XMR_RULES, cfg.xmrSimBtc > 0 ? { walletBtc: cfg.xmrSimBtc } : {}, isFinite(cfg.xmrEnterPct) ? { enterPct: cfg.xmrEnterPct } : {}) });
         paperXmr = xr.px;
@@ -775,14 +809,9 @@ export async function tick(env, opts = {}) {
   }
 
   // Outros fornecedores de hash (Braiins Hashpower, MiningRigRentals): preço para receber hash, a cada 15 min, só leitura.
-  let hashMkts = state.hashMkts || null;
-  if (cfg.hashMarkets !== false && (!hashMkts || now - (hashMkts.at || 0) >= 15 * 60e3)) {
-    const hp = (env.HP_URL || 'https://hashpower.braiins.com').replace(/\/$/, ''), mr = (env.MRR_URL || 'https://www.miningrigrentals.com').replace(/\/$/, '');
-    const getJ = (u) => fetchFn(u, { headers: { accept: 'application/json', 'user-agent': 'funding-desk/1.0' } }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-    const [hb, hs, mi] = await Promise.all([getJ(hp + '/v1/spot/orderbook'), getJ(hp + '/v1/spot/stats'), getJ(mr + '/api/v2/info/algos/sha256ab?currency=BTC')].map(settle));
-    hashMkts = { at: now, braiins: hb.ok ? braiinsOf(hb.v, hs.ok ? hs.v : null) : (hashMkts && hashMkts.braiins) || null,
-      mrr: mi.ok ? mrrOf(mi.v) : (hashMkts && hashMkts.mrr) || null, err: [hb.ok ? null : 'Braiins: ' + hb.e, mi.ok ? null : 'MRR: ' + mi.e].filter(Boolean) };
-  }
+  // Braiins e MRR: lidos nos minutos 4, 7, 10... (o ciclo completo passava do limite de 50 chamadas da Cloudflare)
+  let hashMkts = (await kvGet(env, 'hashMkts', null)) || state.hashMkts || null;
+
 
   // Frentes em observação (docs/pesquisa-frentes.md): dados públicos a cada 15 min, fora do ciclo que já leu o mapa de
   // mineração (limite de 50 chamadas externas por ciclo). Funding com perna na Lighter (taxa zero) vira um robô simulado.
@@ -922,7 +951,7 @@ export async function tick(env, opts = {}) {
     sniper: paperSniper ? { shot: paperSniper.shot, reason: paperSniper.reason } : null, fund: { passing: ((funding && funding.best) || []).length, sim: fundPaper ? fundPaperSummary(fundPaper, FD.DEFAULT_FEES) : null } });
 
   const next = Object.assign({}, dec.state, alertState, {
-    lastTick: now, verified: Object.fromEntries(Object.entries(verified).filter(([, x]) => now - x.at <= 6 * 3600e3)), ai: br.ai, aiAnalysis, plan, acct, algoMap, mempool, stable24, pairStats, msig, darr, recentBlocks, nhWeek, paper, paperBurst, paperPlan, paperAlways, paperSniper, dHist, tHist, mpHist, snInfo, snLog, tipSeen, ordSeen, orderEnds, tgHook, dailyRep, hashMkts, fronts, frontsPaper, ltStreak, fundPaperLT, market2, aiPanorama, entryCheck, calib, robotTest, luck24, balPlan, minEdgeNow: { value: cfg.minEdgePct, relative: !!cfg.minEdgeRel, base: cfg.minEdgeRel ? cfg.minEdgeBase : cfg.minEdgePct, sniper: !!cfg.sniper }, aiReport: aiRep, mktMargin, asertF, execLog, bestScen, paperArchive, paperPriceV: 2, blockBuf, blockFlush, lastBlockT, real, fundPaper, alertScore, algoPaper, paperXmr, ppsOps, xmrUsd, algoTs, aiScores, fundPaperAI, fhistHour, lastHeight: state.lastHeight, poolFix1: state.poolFix1, feesBch: state.feesBch, myBlocks: state.myBlocks || [], lastSig: sig, lastErrSig: errSig, errNotified,
+    xmrM, lastTick: now, verified: Object.fromEntries(Object.entries(verified).filter(([, x]) => now - x.at <= 6 * 3600e3)), ai: br.ai, aiAnalysis, plan, acct, algoMap, mempool, stable24, pairStats, msig, darr, recentBlocks, nhWeek, paper, paperBurst, paperPlan, paperAlways, paperSniper, dHist, tHist, mpHist, snInfo, snLog, tipSeen, ordSeen, orderEnds, tgHook, dailyRep, hashMkts, fronts, frontsPaper, ltStreak, fundPaperLT, market2, aiPanorama, entryCheck, calib, robotTest, luck24, balPlan, minEdgeNow: { value: cfg.minEdgePct, relative: !!cfg.minEdgeRel, base: cfg.minEdgeRel ? cfg.minEdgeBase : cfg.minEdgePct, sniper: !!cfg.sniper }, aiReport: aiRep, mktMargin, asertF, execLog, bestScen, paperArchive, paperPriceV: 2, blockBuf, blockFlush, lastBlockT, real, fundPaper, alertScore, algoPaper, paperXmr, ppsOps, xmrUsd, algoTs, aiScores, fundPaperAI, fhistHour, lastHeight: state.lastHeight, poolFix1: state.poolFix1, feesBch: state.feesBch, myBlocks: state.myBlocks || [], lastSig: sig, lastErrSig: errSig, errNotified,
     market: mkt.ok ? { breakEvenEH: mkt.breakEvenEH, capEH: mkt.capEH, fillEH: mkt.fillEH, medianEH: mkt.medianEH, bidEH: mkt.bidEH,
       edgeAtBidPct: mkt.edgeAtBidPct, green: mkt.green, D: mkt.D, bookTotalPH: book ? book.totalPH : 0, bchUsd: mkt.bchUsd, btcUsd: mkt.btcUsd, costPerBlockUsd: mkt.costPerBlockUsd,
       hashpriceNet: mkt.hashpriceNet, blockNetUsd: mkt.blockNetUsd, phDaysPerBlock: mkt.phDaysPerBlock, market: mkt.market } : { ok: false, reason: mkt.reason },
@@ -1109,7 +1138,7 @@ async function api(req, env, url, fetchFn) {
         paper: state.paper || null, paperBurst: state.paperBurst || null, paperPlan: state.paperPlan || null, paperAlways: state.paperAlways || null, paperSniper: state.paperSniper || null, sniper: state.sniper || null, snInfo: state.snInfo || null, snLog: (state.snLog || []).slice(-40).reverse(), jarbas: { telegram: !!(state.tgHook && state.tgHook.ok), hookErr: state.tgHook && !state.tgHook.ok ? state.tgHook.err : null, lastReport: state.dailyRep || null }, orderEnds: (state.orderEnds || []).slice(-10).reverse(), wallet: state.acct ? { btc: state.acct.balanceBtc, at: state.acct.balAt || state.acct.at } : null, paperArchive: state.paperArchive || null, entryCheck: state.entryCheck || null, calib: state.calib || null, minEdgeNow: state.minEdgeNow || null, luck24: state.luck24 || null, balPlan: state.balPlan || null, planOn: !!state.planBackup, calibPrev: state.calibPrev || null, robotTest: state.robotTest || null, aiReport: state.aiReport || null, mktMargin: state.mktMargin || null, asertF: state.asertF || null, exec: execSummary(state.execLog), bestScen: state.bestScen || null, hashMkts: state.hashMkts || null, fronts: state.fronts || null, frontsPaper: state.frontsPaper || null, market2: state.market2 || null, aiPanorama: state.aiPanorama || null,
         fundPaperLT: state.fundPaperLT ? { summary: fundPaperSummary(state.fundPaperLT, LT_FEES), open: state.fundPaperLT.open, closed: state.fundPaperLT.closed.slice(-50).reverse() } : null, opLog: (state.opLog || []).slice(-20).reverse(), real: state.real ? Object.assign({}, state.real, { paid: undefined }) : null,
         fundPaper: state.fundPaper ? { summary: fundPaperSummary(state.fundPaper, FD.DEFAULT_FEES), open: state.fundPaper.open, closed: state.fundPaper.closed.slice(-100).reverse() } : null,
-        algoPaper: state.algoPaper || null, xmr: xmrSummary(state.paperXmr, (state.market || {}).btcUsd, state.xmrUsd), xmrUsd: state.xmrUsd || null, ppsOps: Object.fromEntries(Object.entries(state.ppsOps || {}).map(([k, v]) => [k, Object.assign(xmrSummary(v, (state.market || {}).btcUsd, null), { label: v.label, coins: v.coins })])), algoMapNow: state.algoMap || [], audit: state.audit || null, arb: await (async () => { const A = await kvGet(env, 'arb', null); const S = arbSummary(A); return S ? Object.assign(S, { exec: A.exec || null }) : null; })(), defi: await (async () => { const D = await kvGet(env, 'defi', null); return D ? { since: D.since, scans: D.scans, now: D.now, counts: D.counts, paper: D.paper, lastTs: D.lastTs } : null; })(), lab: labSummary(await kvGet(env, 'lab', null)), marginLastro: marginLastroOf(await kvGet(env, 'marginHist', {})), scan: await (async () => { const sc = await kvGet(env, 'scan', null); return sc ? { at: sc.at, extra: sc.extra, mrr: sc.mrr, err: sc.err, hist: sc.hist || null } : null; })(),
+        algoPaper: state.algoPaper || null, xmr: xmrSummary(state.paperXmr, (state.market || {}).btcUsd, state.xmrUsd), xmrUsd: state.xmrUsd || null, ppsOps: Object.fromEntries(Object.entries(state.ppsOps || {}).map(([k, v]) => [k, Object.assign(xmrSummary(v, (state.market || {}).btcUsd, null), { label: v.label, coins: v.coins })])), algoMapNow: state.algoMap || [], audit: state.audit || null, arb: await (async () => { const A = await kvGet(env, 'arb', null); const S = arbSummary(A); return S ? Object.assign(S, { exec: A.exec || null }) : null; })(), xmrBot: xmrBotSummary(await kvGet(env, 'xmrBot', null)), hashArb: await (async () => { const H = await kvGet(env, 'hashArb', null); return H ? { since: H.since, scans: H.scans, by: H.by, now: H.now, lastTs: H.lastTs } : null; })(), defi: await (async () => { const D = await kvGet(env, 'defi', null); return D ? { since: D.since, scans: D.scans, now: D.now, counts: D.counts, paper: D.paper, lastTs: D.lastTs } : null; })(), lab: labSummary(await kvGet(env, 'lab', null)), marginLastro: marginLastroOf(await kvGet(env, 'marginHist', {})), scan: await (async () => { const sc = await kvGet(env, 'scan', null); return sc ? { at: sc.at, extra: sc.extra, mrr: sc.mrr, err: sc.err, hist: sc.hist || null } : null; })(),
         fundPaperAI: state.fundPaperAI ? { summary: fundPaperSummary(state.fundPaperAI, FD.DEFAULT_FEES), open: state.fundPaperAI.open, closed: state.fundPaperAI.closed.slice(-100).reverse() } : null,
         aiScores: state.aiScores || {}, stable24: Object.keys(state.stable24 || {}), pairStats: state.pairStats || {},
         ai: state.ai ? Object.assign({ xp: state.ai.xp, since: state.ai.since, stats: state.ai.stats, ctrl: (state.ai.ctrl || {}).stats || {}, unscoredBy: state.ai.unscored || {}, open: state.ai.open.slice(-30).reverse(), done: state.ai.done.slice(-60).reverse() }, levelOf(state.ai)) : null,
