@@ -13,6 +13,10 @@ var FEES=cloneFees();
     if(typeof s[k]==='number')FEES[k].taker=s[k];          // formato antigo: uma taxa por exchange
     else for(var f in s[k])if(isFinite(s[k][f]))FEES[k][f]=s[k][f];}})();
 var settings=ls('fd_set')||{};
+// Modo foco (12/12): só o que funciona fica à vista (Monero, funding, auditor, placar); o resto continua medindo no servidor
+if(settings.focus===undefined)settings.focus=true;
+function applyFocus(){document.body.classList.toggle('foco',!!settings.focus);var nb=document.querySelector('nav button[data-tab="fund"]');if(nb)nb.textContent=settings.focus?'Funding':'Arbitragem'}
+try{applyFocus()}catch(e){}
 // Conserta endereço salvo errado (uma versão antiga gravava o link de conexão inteiro como endereço).
 (function(){var u=settings.apiUrl;if(!u)return;var c=parseConnect(u);
   if(c&&!c.error){settings.apiUrl=c.u;ls('fd_tok',c.t)}else if(!/^(https:\/\/[a-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?$/i.test(u))settings.apiUrl='';
@@ -1945,7 +1949,20 @@ function placarHTML(S,cfg){
     '</table></div>'}
 // Moedas PPS: o mapa da frente que tem janelas positivas, como fizemos com o BCH. Lastro das janelas desde 30/10
 // (mapa de outras moedas), operação "como real", margem hora a hora, preço do hash no ano e tempo até o pagamento.
+// Candidatos a "novo Monero": moedas pequenas com pool que paga por share, mesma conta e mesma meta de 30 janelas.
+function renderCand(){
+  var el=$('pps_cand');if(!el)return;var S=ops.status&&ops.status.state;if(!S){el.hidden=true;return}
+  var P=S.ppsOps||{},C=Object.keys(P).filter(function(k){return P[k].candidate}).map(function(k){return Object.assign({key:k},P[k])}),X=S.xmr;
+  el.hidden=false;
+  var row=function(nome,o,obs){var g=o.goal||{},n=g.nTotal||g.n||0;return '<tr><td><b>'+esc(nome)+'</b>'+(obs?'<div class="note">'+obs+'</div>':'')+'</td><td class="'+((o.resultUsd||0)>0?'good':(o.resultUsd||0)<0?'bad':'')+'">'+((o.resultUsd||0)>=0?'+':'')+usd(o.resultUsd||0)+'</td><td>'+(o.runs||0)+'</td><td>'+(g.realPct!==null&&g.realPct!==undefined?pct(g.realPct,1):'—')+'</td><td>'+n+' de 30<div class="note">'+esc(g.verdict||'em teste')+'</div></td></tr>'};
+  el.innerHTML='<div class="eyebrow">Candidatos a novo Monero</div><div class="lead">'+(C.length?C.length+' moeda'+(C.length>1?'s':'')+' pequena'+(C.length>1?'s':'')+' em teste':'Procurando: aparece aqui quando a melhor moeda de um algoritmo for uma moeda pequena')+'</div>'+
+    '<p class="note" style="margin:6px 0">Mesma ideia do Monero: alugar hash só quando o aluguel fica mais barato do que a moeda produzida, num pool que paga por share. Aqui entram moedas pequenas (volume a partir de 0,5 BTC por dia), com o gasto limitado a 2% do que cada uma negocia por dia, para não mexer no preço ao vender. Simulado como real, com a mesma meta de 30 janelas.</p>'+
+    '<div class="scroll"><table style="font-size:12px"><tr><th>Operação</th><th>Resultado</th><th>Janelas</th><th>Rendeu</th><th>Meta</th></tr>'+
+    (X?row('Monero (referência)',X,'aprovado'):'')+C.map(function(o){return row(o.label||o.key,o,o.volBtc?'volume da moeda: '+nf(o.volBtc,2)+' BTC/dia':'')}).join('')+'</table></div>'+
+    '<p class="note" style="margin:6px 0 0">Antes do real, cada candidata precisa de: pool que pague por share (QUAI: Kryptex tem PPS+ em Scrypt), corretora para vender (QUAI está na Kraken) e a meta aprovada.</p>';
+}
 function renderPps(){
+  try{renderCand()}catch(e){console.error('candidatos',e)}
   var hd=$('pps_head');if(!hd)return;var st=ops.status,S=st&&st.state,cfg=(st&&st.config)||{};
   if(!S){hd.innerHTML='<h2 style="margin:0">Moedas PPS</h2><p class="note">Conecte o backend (Ajustes) para ver o mapa.</p>';['pps_tab','pps_log','pps_auto'].forEach(function(i){$(i).innerHTML=''});return}
   var A=(S.algoPaper&&S.algoPaper.algos)||{},since=S.algoPaper&&S.algoPaper.since,days=since?Math.max(0.1,((S.algoPaper.lastTs||Date.now())-since)/864e5):1;
@@ -2246,7 +2263,7 @@ function renderProd(){
     ['Execução automática de funding',false,'a construir: precisa de servidor no Brasil']
   ];
   var done=items.filter(function(i){return i[1]===true}).length;
-  $('prod').innerHTML='<div class="eyebrow">Produção</div><div class="lead">O que falta para operar: '+done+' de '+items.length+'</div>'+
+  $('prod').innerHTML='<label class="row" style="gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="set_focus"'+(settings.focus?' checked':'')+'> <span><b>Modo foco</b>: mostrar só o que funciona (Monero, funding, auditor e placar). BCH, Sniper, arbitragem de stablecoins, DeFi e laboratório saem da tela, mas continuam medindo no servidor.</span></label>'+'<div class="eyebrow">Produção</div><div class="lead">O que falta para operar: '+done+' de '+items.length+'</div>'+
     '<ul class="steps" style="margin-top:8px">'+items.map(function(i,ix){var c=i[1]===true?'ok':(i[1]===null?'info':'wait');
       return '<li class="'+c+'"><span class="n">'+(i[1]===true?'✓':ix+1)+'</span><div><b>'+esc(i[0])+'</b>'+(i[2]?'<p class="note">'+esc(i[2])+'</p>':'')+'</div></li>'}).join('')+'</ul>';
 }
@@ -2652,6 +2669,7 @@ function renderArb(){
 document.addEventListener('click',function(e){var x=e.target.closest('[data-xmrmode]');if(!x)return;var md=x.dataset.xmrmode;
   if(md==='real'&&!confirm('Ligar o robô do Monero em modo REAL? Ele vai abrir e ajustar uma ordem de verdade na sua NiceHash, com o valor e o limite do dia configurados.'))return;
   apiCall('PUT','/config',{xmrMode:md}).then(function(){loadOps()},function(er){alert('Não deu: '+er.message)})});
+document.addEventListener('change',function(e){if(e.target&&e.target.id==='set_focus'){settings.focus=e.target.checked;ls('fd_set',settings);applyFocus()}});
 document.addEventListener('change',function(e){if(e.target&&e.target.id==='xmr_pool')apiCall('PUT','/config',{xmrPoolId:e.target.value}).then(function(){loadOps()},function(er){alert('Não deu: '+er.message)})});
 document.addEventListener('click',function(e){
   var m=e.target.closest('[data-arbmode]'),k=e.target.closest('[data-arbkey]'),d=e.target.closest('[data-arbdel]'),rs=e.target.closest('#arb_reset');
@@ -2668,6 +2686,7 @@ document.addEventListener('click',function(e){
 /* ---------- navegação ---------- */
 var TABS=['home','radar','fund','mine','diary','set'];
 function tab(t,sub){
+  if(settings.focus&&t==='mine'&&(!sub||sub==='now'))sub='ops';
   TABS.forEach(function(x){$('tab-'+x).hidden=x!==t});
   document.querySelectorAll('nav button').forEach(function(b){b.setAttribute('aria-current',b.dataset.tab===t?'true':'false')});
   if(sub)subTab(t,sub);
@@ -2680,6 +2699,7 @@ function tab(t,sub){
 var SUBS={fund:['fundSeg',['stable','scan','journey','calc']],mine:['mineSeg',['now','journey','plan','algos','pps','ops','net']],diary:['diarySeg',['pos','mine','robo']]};
 function subTab(t,sub){
   var cfg=SUBS[t];
+  if(settings.focus){var bt=document.querySelector('#'+cfg[0]+' button[data-sub="'+sub+'"]');if(bt&&bt.classList.contains('arq')){var ok=document.querySelector('#'+cfg[0]+' button:not(.arq)');if(ok)sub=ok.dataset.sub}}
   if(t==='fund'&&sub==='stable'){try{renderArb()}catch(e){console.error('arbitragem',e)}if(settings.apiUrl&&Date.now()-(ops.at||0)>30000)loadOps()}
   if(t==='mine'&&sub==='algos'){loadMarketMap();renderAlgos()}
   if(t==='mine'&&sub==='ops')loadOps();

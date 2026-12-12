@@ -193,6 +193,7 @@ details.card>summary{color:var(--fg);font-size:15px}
 .nums{margin-top:8px}
 @media (prefers-reduced-motion:no-preference){.opp{transition:border-color .2s}}
 @media (max-width:360px){.kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.foco .arq{display:none!important}
 </style>
 </head>
 <body>
@@ -212,19 +213,19 @@ details.card>summary{color:var(--fg);font-size:15px}
   <section id="tab-home" class="stack">
     <div class="card brain" id="h_brain" hidden></div>
     <div class="card" id="h_audit" hidden></div>
-    <div class="card" id="h_lab" hidden></div>
+    <div class="card" id="h_lab" class="arq" hidden></div>
     <div class="card" id="h_fin"></div>
     <div class="card sig" id="h_act" hidden></div>
-    <div class="card" id="h_ai" hidden></div>
-    <div class="card" id="h_ready" hidden></div>
+    <div class="card" id="h_ai" class="arq" hidden></div>
+    <div class="card" id="h_ready" class="arq" hidden></div>
     <div class="card sig neutro" id="h_link" hidden><div class="eyebrow">Conexão</div><div class="lead">Conectar este aparelho ao backend</div>
       <p class="note" id="h_link_txt" style="margin:6px 0 10px"></p>
       <div class="row"><button class="pri" id="h_paste">Colar link de conexão</button><button data-go="set" data-focus="#api_url">Abrir Ajustes</button></div>
       <p class="note" id="h_link_msg" style="margin:8px 0 0"></p></div>
     <div class="card"><div class="eyebrow">Copiloto</div><div class="lead" id="h_title">Lendo o mercado…</div><p class="why note" id="h_sub" style="margin:0"></p></div>
     <div id="h_ops" class="stack"></div>
-    <div class="card" id="h_plan"></div>
-    <div class="card" id="h_real"></div>
+    <div class="card" id="h_plan" class="arq"></div>
+    <div class="card" id="h_real" class="arq"></div>
     <div class="card" id="h_alerts"></div>
     <details class="card"><summary>Como ler os sinais</summary>
       <ul class="rules" style="margin-top:8px">
@@ -270,12 +271,12 @@ details.card>summary{color:var(--fg);font-size:15px}
   <!-- FUNDING -->
   <section id="tab-fund" hidden>
     <div class="seg" id="fundSeg" style="margin-bottom:12px">
-      <button data-sub="stable" aria-pressed="false">Stablecoins</button>
+      <button class="arq" data-sub="stable" aria-pressed="false">Stablecoins</button>
       <button data-sub="scan" aria-pressed="true">Funding</button>
       <button data-sub="journey" aria-pressed="false">Jornada</button>
       <button data-sub="calc" aria-pressed="false">Calculadora</button>
     </div>
-    <div id="fund-stable" class="stack" hidden>
+    <div id="fund-stable" class="stack arq" hidden>
       <div class="card" id="arb_head"><p class="note">Conecte o backend para ver o mapa de arbitragem (atualiza a cada 3 min no servidor).</p></div>
       <div class="card" id="arb_ops" hidden></div>
       <div class="card" id="arb_paper" hidden></div>
@@ -368,15 +369,15 @@ details.card>summary{color:var(--fg);font-size:15px}
   <!-- MINERAÇÃO -->
   <section id="tab-mine" hidden>
     <div class="seg" id="mineSeg" style="margin-bottom:12px">
-      <button data-sub="now" aria-pressed="true">Agora</button>
-      <button data-sub="journey" aria-pressed="false">Jornada</button>
-      <button data-sub="plan" aria-pressed="false">Planejar</button>
-      <button data-sub="algos" aria-pressed="false">Algoritmos</button>
+      <button class="arq" data-sub="now" aria-pressed="true">Agora</button>
+      <button class="arq" data-sub="journey" aria-pressed="false">Jornada</button>
+      <button class="arq" data-sub="plan" aria-pressed="false">Planejar</button>
+      <button class="arq" data-sub="algos" aria-pressed="false">Algoritmos</button>
       <button data-sub="pps" aria-pressed="false">Moedas PPS</button>
       <button data-sub="ops" aria-pressed="false">Operar</button>
-      <button data-sub="net" aria-pressed="false">Rede</button>
+      <button class="arq" data-sub="net" aria-pressed="false">Rede</button>
     </div>
-    <div id="mine-now" class="stack">
+    <div id="mine-now" class="stack arq">
       <div class="card sig" id="m_entry" hidden></div>
       <div class="card sig" id="m_act" hidden></div>
       <div class="card sig" id="m_window"></div>
@@ -396,13 +397,13 @@ details.card>summary{color:var(--fg);font-size:15px}
         </ul>
       </details>
     </div>
-    <div id="mine-journey" class="stack" hidden>
+    <div id="mine-journey" class="stack arq" hidden>
       <div class="card"><div class="eyebrow">Jornada</div><div class="lead">Mineração solo com hash alugado</div>
         <p class="note">Você aluga potência na NiceHash e aponta para um pool solo. Se a sua potência achar um bloco, a recompensa inteira vai para o seu endereço; se não achar, o aluguel é perdido.</p>
         <ol class="steps" id="j_mine" style="margin-top:10px"></ol></div>
       <div class="card"><div class="eyebrow">Momentos</div><div class="lead">O que melhora a conta e o que é ilusão</div><ul class="rules" id="mo_mine" style="margin-top:8px"></ul></div>
     </div>
-    <div id="mine-plan" class="stack" hidden>
+    <div id="mine-plan" class="stack arq" hidden>
       <div class="card">
         <h2>Planejar sessão <span class="tag">projeção</span></h2>
         <div class="row" style="margin-bottom:10px" id="presets">
@@ -445,23 +446,23 @@ details.card>summary{color:var(--fg);font-size:15px}
       </div>
       <p class="note">Taxas NiceHash: 3% sobre o gasto e 0,00001 BTC por ordem (tabela pública). Pacotes EasyMining têm preço fechado: use taxa do aluguel 0% e o preço equivalente do pacote.</p>
     </div>
-    <div id="mine-algos" class="stack" hidden>
+    <div id="mine-algos" class="stack arq" hidden>
       <div class="card"><div class="eyebrow">Algoritmos</div><div class="lead">Outras moedas: o que compensa e como minerar</div>
         <p class="note" style="margin:0">A aba "Agora" e o robô automático cuidam do SHA-256 (BCH) em modo solo. Os outros algoritmos se mineram com <b>ordem manual na NiceHash</b> apontada para um <b>pool da moeda</b>: o pool paga proporcional ao hash entregue (pouca variação), então o resultado esperado é a margem abaixo. Os alertas desta aba avisam quando cada um começa e para de compensar.</p></div>
       <div id="m_algos" class="stack"></div>
     </div>
-    <div id="mine-pps" class="stack" hidden><div class="card sig" id="pps_head"></div><div class="card" id="pps_tab"></div><div class="card" id="pps_log"></div><div class="card" id="pps_auto"></div></div>
+    <div id="mine-pps" class="stack" hidden><div class="card sig" id="pps_head"></div><div class="card" id="pps_cand" hidden></div><div class="card" id="pps_tab"></div><div class="card" id="pps_log"></div><div class="card" id="pps_auto"></div></div>
     <div id="mine-ops" class="stack" hidden>
       <div class="card" id="o_conn"></div>
-      <div class="card sig" id="o_live" aria-live="polite"></div>
+      <div class="card sig" id="o_live" class="arq" aria-live="polite"></div>
       <div class="card" id="o_xmr"></div>
-      <div class="card sig" id="o_status"></div>
+      <div class="card sig" id="o_status" class="arq"></div>
       <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Ordens na NiceHash</h2><button class="sm" id="o_refresh">Atualizar</button></div>
         <div id="o_bal" class="note" style="margin:6px 0 10px"></div><div id="o_orders" style="display:grid;gap:10px"></div></div>
-      <div class="card" id="o_paper"></div>
-      <div class="card" id="o_real" hidden></div>
-      <div class="card" id="o_hash"></div>
-      <div class="card sig" id="o_bplan"></div>
+      <div class="card" id="o_paper" class="arq"></div>
+      <div class="card" id="o_real" class="arq" hidden></div>
+      <div class="card" id="o_hash" class="arq"></div>
+      <div class="card sig" id="o_bplan" class="arq"></div>
       <div class="card">
         <h2>Robô</h2>
         <div class="grid2">
@@ -488,7 +489,7 @@ details.card>summary{color:var(--fg);font-size:15px}
           <label>Valor da ordem nova (BTC)<input id="b_orderAmountBtc" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false"></label>
         </div>
         <div class="checks" style="margin-top:10px"><label><input type="checkbox" id="b_autoCreate">criar ordem sozinho quando o sinal ficar verde</label><label><input type="checkbox" id="b_orderAmountMax">usar todo o saldo disponível na ordem (ignora o valor acima e reabastece a ordem quando entra saldo)</label></div><p class="note" id="b_amountNote" style="margin:4px 0 0"></p>
-        <details style="margin-top:10px"><summary><b>Modo Sniper</b> (tiro curto quando o bloco do BCH atrasa)</summary>
+        <details class="arq" style="margin-top:10px"><summary><b>Modo Sniper</b> (tiro curto quando o bloco do BCH atrasa)</summary>
           <p class="note" style="margin:6px 0">Com o Sniper ligado, a regra de entrada por margem fica de lado: o robô mantém uma ordem na potência de espera e sobe para a potência do tiro quando a dificuldade do BCH cai em relação à média dos últimos 12 blocos ou quando a mempool enche em relação à média do dia, desde que a margem do tiro esteja acima do limite. Recua quando sai bloco novo ou quando o tiro passa do prazo (um tiro por bloco). Stop-loss e limites continuam valendo. O servidor decide a cada 3 min e, entre os ciclos, o vigia dispara na hora do bloco novo, do gatilho de atraso e do prazo do tiro. O cenário "Sniper" na tabela de cenários mede se compensa.</p>
           <div class="checks"><label><input type="checkbox" id="b_sniper">ligar o Modo Sniper</label><label><input type="checkbox" id="b_sniperUseAge">usar também o atraso do bloco (não aumenta a chance)</label></div>
           <div class="grid2" style="margin-top:6px">
@@ -534,16 +535,16 @@ details.card>summary{color:var(--fg);font-size:15px}
           <div id="pl_check_msg" class="note" style="margin-top:6px"></div>
         </details>
       </div>
-      <div class="card"><h3 style="margin-bottom:8px">Margem no lance, histórico do servidor (%)</h3><div class="chart" id="o_edge"></div>
+      <div class="card arq"><h3 style="margin-bottom:8px">Margem no lance, histórico do servidor (%)</h3><div class="chart" id="o_edge"></div>
         <p class="note" style="margin:6px 0 0">Um ponto a cada 15 min. Mostra em que horários o aluguel costuma ficar abaixo do preço de empate.</p></div>
       <div class="card"><h2>Log do robô</h2><div id="o_log" class="res"></div></div>
-      <details class="card" id="o_tests"><summary><b>Testes e calibração</b> <span class="note">(teste do robô e teste de calibração; abra quando precisar)</span></summary>
+      <details class="card" id="o_tests" class="arq"><summary><b>Testes e calibração</b> <span class="note">(teste do robô e teste de calibração; abra quando precisar)</span></summary>
         <div class="card" id="o_exec" style="margin-top:8px"></div>
         <div class="card" id="o_rtest"></div>
       </details>
       <div class="card"><button id="o_kill" style="width:100%;background:var(--bad);border-color:var(--bad);color:#fff">Emergência: desligar robô e cancelar ordens gerenciadas</button></div>
     </div>
-    <div id="mine-net" class="stack" hidden>
+    <div id="mine-net" class="stack arq" hidden>
       <div class="card"><div class="row between"><h2 style="margin:0">Rede Bitcoin Cash agora</h2><span class="tag">dado real</span></div>
         <p class="note" style="margin:6px 0 10px">Setas e cores dizem se cada número está <b class="good">bom</b>, <b class="warn">neutro</b> ou <b class="bad">ruim</b> para quem aluga hash.</p>
         <div class="kv judged" id="n_kv"></div><p class="note" id="n_note" style="margin:10px 0 0"></p></div>
@@ -576,8 +577,8 @@ details.card>summary{color:var(--fg);font-size:15px}
   <section id="tab-diary" hidden>
     <div class="seg" id="diarySeg" style="margin-bottom:12px">
       <button data-sub="pos" aria-pressed="true">Funding</button>
-      <button data-sub="mine" aria-pressed="false">Mineração</button>
-      <button data-sub="robo" aria-pressed="false">Robô (simulado)</button>
+      <button class="arq" data-sub="mine" aria-pressed="false">Mineração</button>
+      <button class="arq" data-sub="robo" aria-pressed="false">Robô (simulado)</button>
     </div>
     <div id="diary-pos">
       <p class="note" style="margin:0 0 10px">Seu histórico de funding: registre a entrada pelo scanner e, ao fechar, copie do extrato o funding recebido e as taxas.</p>
@@ -599,7 +600,7 @@ details.card>summary{color:var(--fg);font-size:15px}
       </div>
       <div id="p_list" style="display:grid;gap:10px"></div>
     </div>
-    <div id="diary-robo" class="stack" hidden>
+    <div id="diary-robo" class="stack arq" hidden>
       <div class="card" id="rb_head"></div>
       <div class="card" id="rb_fund"></div>
       <div class="card" id="rb_score"></div>
@@ -636,7 +637,7 @@ details.card>summary{color:var(--fg);font-size:15px}
         </ul>
       </details>
     </div>
-    <div id="diary-mine" class="stack" hidden>
+    <div id="diary-mine" class="stack arq" hidden>
       <p class="note" style="margin:0">Seu histórico de mineração. Registre todas as sessões, inclusive as que perderam: é assim que se mede a sorte real e se testa cada tese.</p>
       <div class="card"><h2>Resultado real vs esperado</h2><div class="kv" id="s_sum"></div><p class="note" id="s_luck" style="margin:8px 0 0"></p></div>
       <div class="card"><h2>Teses por etiqueta</h2><div class="scroll"><table id="s_tags"></table></div>

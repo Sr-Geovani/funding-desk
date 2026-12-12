@@ -117,11 +117,11 @@ function miningMap(wtm, books, opts) {
   function liquid(c) { return c.exchange_rate_vol === undefined || c.exchange_rate_vol === null || +c.exchange_rate_vol >= minVol; }
   return (opts.algos || ALGOS).map(function (a) {
     var all = coins.filter(function (c) { return c.algorithm === a.wtm; })
-      .map(function (c) { return { coin: c.tag, name: c.name || c.tag, rev: coinRevenueBtc(c), raw: coinRevenueRaw(c), liquid: liquid(c) }; })
+      .map(function (c) { return { coin: c.tag, name: c.name || c.tag, rev: coinRevenueBtc(c), raw: coinRevenueRaw(c), liquid: liquid(c), volBtc: +c.exchange_rate_vol || null }; })
       .filter(function (c) { return c.rev > 0; }).sort(function (x, y) { return y.rev - x.rev; });
     var list = all.filter(function (c) { return c.liquid; });
     if (!list.length) return null;
-    var best = list[0], option = { coins: [best.coin], rev: best.rev, raw: best.raw };
+    var best = list[0], option = { coins: [best.coin], rev: best.rev, raw: best.raw, volBtc: best.volBtc };
     if (a.merged) {
       var mc = list.filter(function (c) { return a.merged.indexOf(c.coin) >= 0; });
       var mrev = mc.reduce(function (s, c) { return s + c.rev; }, 0);
@@ -145,7 +145,7 @@ function miningMap(wtm, books, opts) {
       rawEdgePct: rent && option.raw ? (option.raw * (1 - solo) / rent - 1) * 100 : null, pps: !isSolo, keepPct: keep * 100,
       unitFactor: unitF, capBtcPerUnit: unitF ? rev * unitF / (1 + fee) * (1 - m) : null, fillBtcPerUnit: b && b.fill ? b.fill * unitF : null,
       unit: b ? b.unit : '', revUsdPerUnit: unitF && btcUsd ? rev * unitF * btcUsd : null, rentUsdPerUnit: unitF && rent && btcUsd ? rent * unitF * btcUsd : null,
-      paying: b ? b.paying : 0, thin: thin, marketUsdDay: mktUsd
+      paying: b ? b.paying : 0, thin: thin, marketUsdDay: mktUsd, volBtc: option.volBtc || null // volume da moeda em 24 h (BTC): limita o quanto dá para vender
     };
   }).filter(Boolean).sort(function (x, y) { return (y.edgePct === null ? -1e9 : y.edgePct) - (x.edgePct === null ? -1e9 : x.edgePct); });
 }

@@ -30,7 +30,7 @@ export const XMR_RULES = { walletBtc: 0.002, enterPct: 2, exitPct: 0, budgetUsdD
   outbidPct: 2, downStepPct: 0.65,
   // potência mínima de uma ordem na NiceHash (H/s, de /public/buy/info em 05/11): entre janelas a ordem fica nela e continua
   // gastando e minerando (RandomX: 100 kH/s ≈ US$3,70 por dia de aluguel)
-  minLimitH: { RANDOMXMONERO: 1e5, X11: 1e13, EQUIHASH: 3e6, SCRYPT: 5e10, KAWPOW: 1e9, AUTOLYKOS: 3e9, OCTOPUS: 1e9, NEXAPOW: 3e9, FISHHASH: 1e9, BEAMV3: 600,
+  minLimitH: { SHA256ASICBOOST: 1e15, RANDOMXMONERO: 1e5, X11: 1e13, EQUIHASH: 3e6, SCRYPT: 5e10, KAWPOW: 1e9, AUTOLYKOS: 3e9, OCTOPUS: 1e9, NEXAPOW: 3e9, FISHHASH: 1e9, BEAMV3: 600,
     ETCHASH: 1e9, DAGGERHASHIMOTO: 1e9, KHEAVYHASH: 1e14, ALEPHIUM: 5e12, EAGLESONG: 1e14, ZHASH: 1e3, VERUSHASH: 1e8, NEOSCRYPT: 1e7 } };
 const usd2 = (x) => (x < 0 ? '−' : '') + 'US$' + Math.abs(x).toFixed(2).replace('.', ',');
 const sgn = (x) => (x >= 0 ? '+' : '') + usd2(x);
@@ -63,6 +63,7 @@ export function xmrPaperStep(px, { m, now, btcUsd, xmrUsd, rules = XMR_RULES }) 
   const eOur = priced ? (m.revBtcPerH / p.orderPrice - 1) * 100 : e, outbid = priced && m.rentBtcPerH > p.orderPrice * (1 + rules.outbidPct / 100);
   const lower = () => { if (priced && m.rentBtcPerH < p.orderPrice) p.orderPrice = Math.max(m.rentBtcPerH, p.orderPrice * (1 - rules.downStepPct / 100 * dt / 600e3)); };
   if (p.fastSince && !p.goalWin) p.goalWin = p.runs.length < 40 ? { n: 0, spent: 0, rev: 0, pos: 0, read: 0 } : { n: null, spent: p.spentUsd, rev: p.revUsd, pos: null, read: null, approx: now };
+  if (m && m.goalStart && !p.fastSince) { p.fastSince = p.since; p.idleAtFast = 0; p.goalWin = { n: 0, spent: 0, rev: 0, pos: 0, read: 0 }; } // candidatos: a meta conta desde o início
   if (m && m.fast && !p.fastSince) { p.fastSince = now; p.idleAtFast = (p.idleRevUsd || 0) - (p.idleSpentUsd || 0); p.goalWin = { n: 0, spent: 0, rev: 0, pos: 0, read: 0 }; }
   if (p.fastSince && !p.goalCF) p.goalCF = { at: now, conv: p.convFeesUsd || 0, fx: p.fxUsd || 0 }; // venda, envio e variação do XMR entram na meta a partir de 06/11 // início da leitura a cada 3 min: começa a contagem das 30 janelas
   // 1) o intervalo que passou, com a decisão anterior
