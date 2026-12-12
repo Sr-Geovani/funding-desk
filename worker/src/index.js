@@ -215,11 +215,13 @@ export async function defiScan(env, opts = {}) {
       const gj = (u) => fetchFn(u, { headers: { accept: 'application/json', 'user-agent': 'funding-desk/1.0' } }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
       const [hb, hs, mi] = await Promise.all([gj(hp + '/v1/spot/orderbook'), gj(hp + '/v1/spot/stats'), gj(mr + '/api/v2/info/algos/sha256ab?currency=BTC')].map(settle));
       const old = await kvGet(env, 'hashMkts', null);
-      const HM = { at: now, braiins: hb.ok ? braiinsOf(hb.v, hs.ok ? hs.v : null) : (old && old.braiins) || null, mrr: mi.ok ? mrrOf(mi.v) : (old && old.mrr) || null,
+      const HM = { at: now, braiinsAt: hb.ok ? now : (old && old.braiinsAt) || null, mrrAt: mi.ok ? now : (old && old.mrrAt) || null, braiins: hb.ok ? braiinsOf(hb.v, hs.ok ? hs.v : null) : (old && old.braiins) || null, mrr: mi.ok ? mrrOf(mi.v) : (old && old.mrr) || null,
         err: [hb.ok ? null : 'Braiins: ' + hb.e, mi.ok ? null : 'MRR: ' + mi.e].filter(Boolean) };
       await kvPut(env, 'hashMkts', HM);
       const mk = st.market || {};
-      const routes = hashArbRoutes({ nh: mk.bidEH ? { bidEH: mk.bidEH, medianEH: mk.medianEH, fillEH: mk.fillEH } : null, br: HM.braiins, mrr: HM.mrr, breakEvenEH: mk.breakEvenEH || null });
+      // preço velho não entra na conta (12/12: a Braiins não foi lida e o preço antigo contra o novo da NiceHash deu +13% falso)
+      const fresh = (t) => t && now - t < 15 * 60e3, nhFresh = st.lastTick && now - st.lastTick < 10 * 60e3;
+      const routes = hashArbRoutes({ nh: mk.bidEH && nhFresh ? { bidEH: mk.bidEH, medianEH: mk.medianEH, fillEH: mk.fillEH } : null, br: fresh(HM.braiinsAt) ? HM.braiins : null, mrr: fresh(HM.mrrAt) ? HM.mrr : null, breakEvenEH: mk.breakEvenEH || null });
       const ha = hashArbStep(await kvGet(env, 'hashArb', null), { now, routes });
       await kvPut(env, 'hashArb', ha.hashArb);
       for (const e of ha.events) { await notify(env, e, fetchFn); await appendLog(env, [{ t: now, kind: 'simulado', text: e }]); }
@@ -1563,7 +1565,9 @@ export default {
         for (const ev of lr.events) await notify(e2, ev);
       } catch (e) { await appendLog(e2, [{ t: Date.now(), kind: 'erro', text: 'laboratório: ' + (e.message || e) }]); }
     };
-    ctx.waitUntil(min % 3 === 0 ? full().catch(fail('ciclo')) : min % 15 === 1 ? scan().catch(fail('varredura')) : blockWatch(env).catch(fail('vigia de bloco')));
+    // vigia de bloco: só com o Sniper real ligado (ele divide o limite de 50 chamadas por execução com a arbitragem e a DeFi)
+    const watchOn = async () => { const c = await getConfig(env).catch(() => ({})); return c.mode === 'active' && !!c.sniper; };
+    ctx.waitUntil(min % 3 === 0 ? full().catch(fail('ciclo')) : min % 15 === 1 ? scan().catch(fail('varredura')) : watchOn().then((on) => (on ? blockWatch(env) : null)).catch(fail('vigia de bloco')));
     if (min % 3 === 2) ctx.waitUntil(arbScan(env).catch(fail('arbitragem')));
     if (min % 3 === 1 && min % 15 !== 1) ctx.waitUntil(defiScan(env).catch(fail('defi')));
   }

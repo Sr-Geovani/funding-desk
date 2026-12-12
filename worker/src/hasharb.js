@@ -24,7 +24,8 @@ export function hashArbRoutes({ nh, br, mrr, breakEvenEH = null, fees = HASH_FEE
 
 // Persistência: só conta o que continua positivo na leitura seguinte (3 min); guarda frequência e máximo por rota.
 export function hashArbStep(prev, { now, routes }) {
-  const H = prev && prev.since ? JSON.parse(JSON.stringify(prev)) : { since: now, scans: 0, by: {}, series: [] }, seen = new Set(H.lastPos || []), events = [];
+  // v2 (12/12): recomeça sem as leituras feitas com preço velho da Braiins
+  const H = prev && prev.since && prev.v === 2 ? JSON.parse(JSON.stringify(prev)) : { v: 2, since: now, scans: 0, by: {}, series: [] }, seen = new Set(H.lastPos || []), events = [];
   H.scans++;
   for (const r of routes) {
     if (r.id.endsWith('>mine')) continue;
