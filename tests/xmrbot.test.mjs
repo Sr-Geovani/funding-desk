@@ -90,3 +90,26 @@ test('meta do funding: em teste, sorte e aprovação', () => {
   const s = fundPaperSummary({ since: now - 10 * day, open: [], closed: [{ netUsd: 5, s: 'binance', l: 'bybit', notional: 1000, openedAt: 0, closedAt: day }] }, {}, { now });
   assert.equal(s.goal.n, 1); assert.equal(s.goal.verdict, 'em teste');
 });
+
+// Lastro de todas as moedas no alcance (13/12)
+import { coinRows, coinWatchStep, coinWatchSummary } from '../worker/src/coinwatch.js';
+test('lastro das moedas: linhas, uma leitura por hora, potencial', () => {
+  const wtm = { coins: {
+    A: { tag: 'QUAI', algorithm: 'Scrypt', block_time: 10, block_reward: 1, exchange_rate: 1e-6, nethash: 1e6, exchange_rate_vol: 1.2 },
+    B: { tag: 'TINY', algorithm: 'Scrypt', block_time: 10, block_reward: 1, exchange_rate: 1e-6, nethash: 1e6, exchange_rate_vol: 0.1 },
+    C: { tag: 'NICEHASH', algorithm: 'Scrypt', block_time: 10, block_reward: 1, exchange_rate: 1, nethash: 1, exchange_rate_vol: 99 } } };
+  const rev = 86400 / 10 * 1 * 1e-6 / 1e6, keep = 0.96 * 0.975;
+  const rents = { SCRYPT: { rentBtcPerH: rev * keep / 1.1, marketUsdDay: 20000, paying: 40 } };
+  const rows = coinRows(wtm, rents, [{ nh: 'SCRYPT', wtm: 'Scrypt', label: 'Scrypt' }], { btcUsd: 50000 });
+  assert.equal(rows.length, 1); assert.equal(rows[0].coin, 'QUAI');
+  assert.ok(Math.abs(rows[0].edgePct - 10) < 1e-6);
+  assert.equal(rows[0].capUsd, Math.min(1.2 * 50000 * 0.02, 2000));
+  const h = 3600e3; let W = coinWatchStep(null, rows, 10 * h);
+  W = coinWatchStep(W, rows, 10 * h + 600e3); // mesma hora: não conta de novo
+  assert.equal(W.coins['SCRYPT:QUAI'].n, 1);
+  W = coinWatchStep(W, [Object.assign({}, rows[0], { edgePct: -5 })], 11 * h);
+  const s = coinWatchSummary(W).list[0];
+  assert.equal(s.hours, 2); assert.equal(s.goPct, 50); assert.ok(Math.abs(s.avgGoPct - 10) < 1e-6);
+  assert.ok(Math.abs(s.potUsdDay - 1200 * 0.5 * 0.1) < 1e-6);
+  W = coinWatchStep(W, [], 11 * h + 8 * 864e5); assert.equal(Object.keys(W.coins).length, 0);
+});

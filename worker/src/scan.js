@@ -3,6 +3,7 @@
 // 2) preço da MiningRigRentals para todos os algoritmos (aluguel por máquina, mínimo de algumas horas);
 // O resultado vai para o armazenamento ('scan') e o ciclo usa nas operações PPS e nas oportunidades.
 import FDR from '../../radar.js';
+import { coinRows, coinWatchStep } from './coinwatch.js';
 
 export const EXTRA_ALGOS = [
   { nh: 'KAWPOW', wtm: 'KawPow', label: 'KawPow', merged: null, where: 'Ravencoin, Neoxa e outras (GPU)' },
@@ -40,7 +41,7 @@ export function mrrMap(info, revByAlgo) {
   return rows;
 }
 
-export async function runScan({ env, fetchFn, now, cfg, btcUsd }) {
+export async function runScan({ env, fetchFn, now, cfg, btcUsd, baseRents, prevWatch }) {
   const f = fetchFn || fetch, getJ = (u) => f(u, { headers: { accept: 'application/json', 'user-agent': 'funding-desk/1.0' } }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   const S = (p) => p.then((v) => ({ ok: true, v }), (e) => ({ ok: false, e: String(e.message || e) }));
   const pub = (env.NH_BASE || 'https://api2.nicehash.com').replace(/\/$/, '');
@@ -54,7 +55,15 @@ export async function runScan({ env, fetchFn, now, cfg, btcUsd }) {
   const extra = (asic.ok || gpu.ok) ? FDR.miningMap(W, bk, Object.assign({ algos: EXTRA_ALGOS, minVolBtc: 0.5 }, opts)) : [];
   const base = (asic.ok || gpu.ok) ? FDR.miningMap(W, {}, opts) : []; // só a receita por hash dos algoritmos de sempre
   const rev = {}; for (const m of base.concat(extra)) if (m.revBtcPerH > 0) rev[m.algo] = m.revBtcPerH;
-  return { at: now, extra: extra.map((m) => ({ algo: m.algo, label: m.label, coins: m.coins, edgePct: m.edgePct, level: m.level, thin: !!m.thin, marketUsdDay: m.marketUsdDay, pps: true, unit: m.unit, revBtcPerH: m.revBtcPerH, rentBtcPerH: m.rentBtcPerH })),
+  // lastro de todas as moedas no alcance (volume ≥ 0,5 BTC/dia): algoritmos daqui com o livro lido agora, e os de sempre
+  // com o aluguel do último mapa do ciclo (baseRents)
+  const rents = Object.assign({}, baseRents || {});
+  for (const a of EXTRA_ALGOS) { const b = bk[a.nh] && FDR.bookPerHash(bk[a.nh]), fee = (cfg.rentFeePct === undefined ? 3 : cfg.rentFeePct) / 100;
+    const rent = b && (b.median || b.fill) ? (b.median || b.fill) * (1 + fee) : null;
+    if (rent) rents[a.nh] = { rentBtcPerH: rent, marketUsdDay: btcUsd ? b.btcDay * btcUsd : null, paying: b.paying }; }
+  const rows = (asic.ok || gpu.ok) && btcUsd ? coinRows(W, rents, FDR.ALGOS.concat(EXTRA_ALGOS), { btcUsd, rentFeePct: cfg.rentFeePct, poolFeePct: cfg.poolFeePct }) : [];
+  const coinWatch = rows.length ? coinWatchStep(prevWatch, rows, now) : prevWatch || null;
+  return { at: now, coinWatch, extra: extra.map((m) => ({ algo: m.algo, label: m.label, coins: m.coins, edgePct: m.edgePct, level: m.level, thin: !!m.thin, marketUsdDay: m.marketUsdDay, pps: true, unit: m.unit, revBtcPerH: m.revBtcPerH, rentBtcPerH: m.rentBtcPerH })),
     mrr: mrr.ok ? mrrMap(mrr.v, rev) : {}, err };
 }
 

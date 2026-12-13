@@ -1974,6 +1974,26 @@ function renderFundGoal(){
     '<div class="note"><b>4.</b> Rende pelo menos a renda fixa: o capital reservado ('+usd(G0.capitalUsd,0)+', 3 operações de US$1.000) precisa render '+pctp(G0.barPct,1)+' ao ano, que é o CDI ('+pctp(G0.cdiPct,2)+') depois do IR, convertido para quem paga 15% de IR no exterior.</div>'+
     '<div class="note" style="margin-top:4px">Regra escrita em 12/12, depois de 42 dias de dados; por isso é mais dura que a do Monero (o item 3 existe porque hoje o resultado vem quase todo de 2 operações). Enquanto não chega a '+G0.target+' operações, os sinais ✓/✗ mostram como estaria hoje.</div></div>';
 }
+// Lastro de todas as moedas no alcance (13/12): margem de hora em hora de cada moeda com volume ≥ 0,5 BTC/dia.
+function renderAllCoins(){
+  var el=$('pps_all');if(!el)return;var S=ops.status&&ops.status.state,C=S&&S.scan&&S.scan.coins;if(!C||!C.list||!C.list.length){el.hidden=true;return}el.hidden=false;
+  var brl=S.fronts&&S.fronts.brl&&S.fronts.brl.ptax,L=C.list,go=C.goPct||2,maxH=L.reduce(function(a,x){return Math.max(a,x.hours||0)},0);
+  var money=function(v){return usd(v)+(brl?' <span class="note">(R$'+nf(v*brl,2)+')</span>':'')};
+  var tot=L.filter(function(x){return x.pps&&!x.thin}).reduce(function(a,x){return a+(x.potUsdDay||0)},0);
+  var rows=L.map(function(x){
+    var tags=[];if(!x.pps)tags.push('pool solo (sorte)');if(x.thin)tags.push('mercado raso na NiceHash');if(x.edge>100)tags.push('margem irreal');
+    return '<tr><td><b>'+esc(x.coin)+'</b> <span class="note">'+esc(x.label)+'</span><div class="note">'+nf(x.volBtc,2)+' BTC/dia'+(tags.length?' · <span class="warn">'+tags.join(', ')+'</span>':'')+'</div></td>'+
+      '<td class="'+(x.edge>=go?'good':x.edge<0?'bad':'')+'">'+(isFinite(x.edge)?pct(x.edge,1):'—')+'</td>'+
+      '<td>'+(x.goPct!==null?nf(x.goPct,0)+'%':'—')+'</td>'+
+      '<td>'+(x.avgGoPct!==null?pct(x.avgGoPct,1):'—')+'</td>'+
+      '<td>'+(x.capUsd!==null&&x.capUsd!==undefined?usd(x.capUsd,0):'—')+'</td>'+
+      '<td class="'+(x.potUsdDay>0?'good':'')+'">'+(x.potUsdDay>0?money(x.potUsdDay):'—')+'</td>'+
+      '<td>'+x.hours+'</td></tr>'}).join('');
+  el.innerHTML='<div class="eyebrow">Todas as moedas no nosso alcance · lastro de hora em hora</div><div class="lead">'+L.length+' moedas com volume a partir de 0,5 BTC por dia, em '+L.map(function(x){return x.algo}).filter(function(v,i,a){return a.indexOf(v)===i}).length+' algoritmos que dá para alugar</div>'+
+    '<p class="note" style="margin:6px 0">Desde '+dt2(C.since)+' ('+maxH+' h lidas no máximo). Margem = o que o pool paga pelo hash (já sem a taxa do pool e as perdas) ÷ aluguel mediano da NiceHash + 3%. <b>Pode gastar</b> = o menor entre 2% do volume da moeda e 10% do mercado da NiceHash no algoritmo. <b>Potencial</b> = pode gastar × % das horas com margem ≥ '+go+'% × margem média nessas horas, bruto (antes das taxas de ordem e da venda, que no Monero comeram ~1/3).</p>'+
+    '<div class="scroll"><table style="font-size:12px"><tr><th>Moeda</th><th>Margem agora</th><th>Horas ≥ '+go+'%</th><th>Margem média</th><th>Pode gastar/dia</th><th>Potencial/dia</th><th>Horas</th></tr>'+rows+'</table></div>'+
+    '<p class="note" style="margin:6px 0 0">Soma do potencial das que dá para operar (pool PPS e mercado não raso): <b>'+money(tot)+' por dia</b>. Com poucas horas lidas, os números ainda mudam muito; o Monero precisou de semanas.</p>';
+}
 function renderCand(){
   var el=$('pps_cand');if(!el)return;var S=ops.status&&ops.status.state;if(!S){el.hidden=true;return}
   var P=S.ppsOps||{},C=Object.keys(P).filter(function(k){return P[k].candidate}).map(function(k){return Object.assign({key:k},P[k])}),X=S.xmr;
@@ -1987,6 +2007,7 @@ function renderCand(){
 }
 function renderPps(){
   try{renderCand()}catch(e){console.error('candidatos',e)}
+  try{renderAllCoins()}catch(e){console.error('todas as moedas',e)}
   var hd=$('pps_head');if(!hd)return;var st=ops.status,S=st&&st.state,cfg=(st&&st.config)||{};
   if(!S){hd.innerHTML='<h2 style="margin:0">Moedas PPS</h2><p class="note">Conecte o backend (Ajustes) para ver o mapa.</p>';['pps_tab','pps_log','pps_auto'].forEach(function(i){$(i).innerHTML=''});return}
   var A=(S.algoPaper&&S.algoPaper.algos)||{},since=S.algoPaper&&S.algoPaper.since,days=since?Math.max(0.1,((S.algoPaper.lastTs||Date.now())-since)/864e5):1;
