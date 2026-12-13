@@ -26,7 +26,7 @@ export function coinRows(wtm, rents, algos, { btcUsd, rentFeePct, poolFeePct, pp
       const cap = btcUsd ? Math.min(vol * btcUsd * rules.volShare, mk !== null ? mk * rules.mktShare : Infinity) : null;
       out.push({ key: a.nh + ':' + c.tag, algo: a.nh, label: a.label, coin: c.tag, name: c.name || c.tag, volBtc: vol, pps: !solo,
         edgePct: (rev * keep / R.rentBtcPerH - 1) * 100, capUsd: cap, mkUsd: mk, paying: R.paying || 0,
-        thin: (R.paying || 0) < rules.minPaying || (mk !== null && mk < rules.minMarketUsdDay) });
+        thin: (isFinite(R.paying) && R.paying < rules.minPaying) || (mk !== null && mk < rules.minMarketUsdDay) }); // sem o número de ordens (mapa antigo), julga só pelo tamanho do mercado
     }
   }
   return out;
